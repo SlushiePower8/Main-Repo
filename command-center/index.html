@@ -792,7 +792,7 @@ async function send(text){
   }catch(e){busy=false;say("fm",e&&e.code==="rate_limited"?"I'm being rate limited. Give me a minute and try again.":e&&e.code==="not_granted"?"I need your permission to use Claude on this page. Send again and allow it when asked.":"Something went wrong: "+(e&&e.message||e))}
   $("#csend").disabled=false;render();
 }
-$("#cf").addEventListener("submit",e=>{e.preventDefault();if(vtOn&&dk&&dk.childProcess){vtOn=false;micState(false);dk.childProcess.spawn("powershell.exe",["-NoProfile","-NonInteractive","-WindowStyle","Hidden","-Command",WIN_H])}const v=$("#cin").value;$("#cin").value="";if(v.trim())openDock();send(v)});
+$("#cf").addEventListener("submit",e=>{e.preventDefault();if(dict&&dictLive){dictLive=false;dictBase="";micState(false);dict.stop().catch(()=>{})}if(vtOn&&dk&&dk.childProcess){vtOn=false;micState(false);dk.childProcess.spawn("powershell.exe",["-NoProfile","-NonInteractive","-WindowStyle","Hidden","-Command",WIN_H])}const v=$("#cin").value;$("#cin").value="";if(v.trim())openDock();send(v)});
 const SUG=["What is everyone working on?","What needs my review?"];
 $("#sugs").innerHTML=SUG.map(s=>`<button type="button">${esc(s)}</button>`).join("");
 $("#sugs").addEventListener("click",e=>{const b=e.target.closest("button");if(b){openDock();send(b.textContent)}});
@@ -1357,16 +1357,24 @@ function padDock(){document.body.style.paddingBottom=($("#dock").offsetHeight+24
 const dockRO=new ResizeObserver(padDock);dockRO.observe($("#dock"));
 setInterval(()=>{const d=$("#dstat");d.textContent=busy?"Working on your request…":(dk&&dk.childProcess?"Head agent · Claude Code on your PC · "+({bypassPermissions:"Full access",acceptEdits:"Edits files",plan:"Read only"}[mOpts().mode]):"Ready");d.classList.toggle("on",busy)},800);
 
-/* voice input: Claude dictation in the browser, Windows speech recognition in the installed app */
-let dict=null,dictBase="",winRec=null,winMic=false;
+/* voice input: Claude dictation first (live words in the speech bar), Windows speech only where Claude dictation isn't offered */
+let dict=null,dictBase="",dictLive=false,winRec=null,winMic=false;
 const PH="Tell the floor manager what you need…";
 function micState(on){const m=$("#mic");m.classList.toggle("on",on);m.setAttribute("aria-pressed",String(on));$("#cin").placeholder=on?"Listening… speak now":PH}
+function dictShow(text){const c=$("#cin");c.value=(dictBase+" "+text).trim();try{c.setSelectionRange(c.value.length,c.value.length)}catch(e){}c.scrollLeft=c.scrollWidth}
 (async()=>{try{dict=window.claude&&await window.claude.use("dictation")}catch(e){}if(!dict)return;
-  $("#mic").hidden=false;
-  dict.onPartial(({text})=>{$("#cin").value=(dictBase+" "+text).trim()});
-  dict.onFinal(({text})=>{dictBase=(dictBase+" "+text).trim();$("#cin").value=dictBase});
-  dict.onState(({state})=>micState(state==="listening"));
+  const m=$("#mic");m.hidden=false;m.title="Speak to the floor manager (Claude dictation)";
+  dict.onPartial(({text})=>{if(dictLive)dictShow(text)});
+  dict.onFinal(({text})=>{if(!dictLive)return;dictBase=(dictBase+" "+text).trim();dictShow("")});
+  dict.onState(({state,reason})=>{dictLive=state==="listening";micState(dictLive);
+    if(!dictLive&&reason&&!/stopped|hidden/.test(reason))$("#cin").placeholder="Dictation stopped ("+reason+"). Click the mic to try again."});
 })();
+function dictStart(){/* called straight from the click: nothing may be awaited before start() */
+  dictBase=$("#cin").value.trim();dictLive=true;micState(true);
+  dict.start().catch(e=>{dictLive=false;micState(false);const code=e&&e.code;
+    if(code==="not_granted"){dict=null;if(winMic){$("#mic").title="Speak to the floor manager (Windows speech recognition)";$("#cin").placeholder="Claude dictation is off for this page. Click the mic again for Windows voice typing."}else{$("#mic").hidden=true;$("#cin").placeholder="Claude dictation isn't allowed here. Type your message instead."}}
+    else if(code==="dismissed")$("#cin").placeholder="Click the mic and allow dictation to speak.";
+    else $("#cin").placeholder="Dictation couldn't start"+(e&&e.message?": "+e.message:"")+". Click the mic to try again."})}
 const WIN_SPEECH=`$ErrorActionPreference='Stop';Add-Type -AssemblyName System.Speech;$r=New-Object System.Speech.Recognition.SpeechRecognitionEngine;$r.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar));$r.SetInputToDefaultAudioDevice();$r.InitialSilenceTimeout=[TimeSpan]::FromSeconds(8);$r.EndSilenceTimeout=[TimeSpan]::FromSeconds(1.2);[Console]::Out.WriteLine('READY');while($true){$x=$r.Recognize();if($x -eq $null){break};[Console]::Out.WriteLine($x.Text)}`;
 const WIN_H=`Add-Type -Name K -Namespace W -MemberDefinition '[DllImport(''user32.dll'')] public static extern void keybd_event(byte b,byte s,uint f,UIntPtr e);';[W.K]::keybd_event(0x5B,0,0,[UIntPtr]::Zero);[W.K]::keybd_event(0x48,0,0,[UIntPtr]::Zero);Start-Sleep -Milliseconds 60;[W.K]::keybd_event(0x48,0,2,[UIntPtr]::Zero);[W.K]::keybd_event(0x5B,0,2,[UIntPtr]::Zero)`;
 let vtOn=false,vtTimer=null;
@@ -1375,7 +1383,7 @@ function winVoiceTyping(){const c=$("#cin");c.focus();const end=c.value.length;t
   let errTxt="";const p=dk.childProcess.spawn("powershell.exe",["-NoProfile","-NonInteractive","-WindowStyle","Hidden","-Command",WIN_H]);
   p.stderr.on("data",ch=>{errTxt+=ch});p.on("error",e=>{errTxt+=e.message});
   p.on("exit",code=>{c.focus();if(code||errTxt){vtOn=false;micState(false);startWinMic()}})}
-async function enableWinMic(){if(!dk||!dk.childProcess)return;const plat=await dk.os.platform().catch(()=>"");if(plat!=="win32")return;winMic=true;$("#mic").hidden=false;$("#mic").title="Speak to the floor manager (Windows speech recognition)"}
+async function enableWinMic(){if(!dk||!dk.childProcess)return;const plat=await dk.os.platform().catch(()=>"");if(plat!=="win32")return;winMic=true;$("#mic").hidden=false;if(!dict)$("#mic").title="Speak to the floor manager (Windows speech recognition)"}
 function startWinMic(){dictBase=$("#cin").value.trim();micState(true);let buf="",errTxt="";
   const p=dk.childProcess.spawn("powershell.exe",["-NoProfile","-NonInteractive","-Command",WIN_SPEECH]);winRec=p;
   p.stdout.on("data",ch=>{buf+=ch;let i;while((i=buf.indexOf("\n"))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line||line==="READY")continue;dictBase=(dictBase+" "+line).trim();$("#cin").value=dictBase}});
@@ -1384,9 +1392,8 @@ function startWinMic(){dictBase=$("#cin").value.trim();micState(true);let buf=""
   p.on("exit",code=>{if(errTxt||code)say("act","Mic problem (Windows speech): "+(errTxt.replace(/\s+/g," ").trim().slice(0,300)||"exit code "+code));
     winRec=null;micState(false);if(errTxt&&!$("#cin").value)$("#cin").placeholder=/recognizer|SetInputToDefaultAudioDevice|audio/i.test(errTxt)?"No microphone or speech recognizer found. Try Win+H for Windows voice typing.":"Voice input stopped. Try Win+H for Windows voice typing.";$("#cin").focus()})}
 $("#mic").onclick=()=>{
-  if(winMic){if(winRec){winRec.kill().catch(()=>{});return}if(dk.permissions)dk.permissions.state("full-access").then(st=>{if(st==="granted")winVoiceTyping();else{$("#cin").placeholder="Press Allow full access to Claude at the top to use the mic here.";$("#sAccess").hidden=false}}).catch(()=>winVoiceTyping());else winVoiceTyping();return}
-  if(!dict)return;if($("#mic").classList.contains("on")){dict.stop().catch(()=>{});return}
-  dictBase=$("#cin").value.trim();dict.start().catch(e=>{if(e&&e.code==="not_granted"){$("#mic").hidden=true}})};
+  if(dict){if(dictLive){dict.stop().catch(()=>{});return}dictStart();return}
+  if(winMic){if(winRec){winRec.kill().catch(()=>{});return}if(dk.permissions)dk.permissions.state("full-access").then(st=>{if(st==="granted")winVoiceTyping();else{$("#cin").placeholder="Press Allow full access to Claude at the top to use the mic here.";$("#sAccess").hidden=false}}).catch(()=>winVoiceTyping());else winVoiceTyping();return}};
 
 /* desktop app */
 function drawIcon(){const c=document.createElement("canvas");c.width=c.height=256;const g=c.getContext("2d");
