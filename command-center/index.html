@@ -185,6 +185,51 @@ header{background:linear-gradient(180deg,color-mix(in srgb,var(--acc) 9%,var(--p
 .mopt{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:13px;color:var(--dim);align-items:center}
 .mopt label{display:flex;align-items:center;gap:6px}.mopt input[type=checkbox]{width:18px;height:18px}
 .mopt input#mCwd{width:150px;height:34px;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:0 8px;font-size:14px;color:var(--ink)}
+/* floor grid + people */
+.floorgrid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+@media(max-width:980px){.floorgrid{grid-template-columns:minmax(0,1fr)}}
+#activePanel{min-height:0;position:relative}
+#pods{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}
+.scene{overflow:visible}
+.scene *{transform-box:fill-box}
+.work .head{animation:bob 1.4s ease-in-out infinite}
+.work .a1{animation:tap .2s ease-in-out infinite alternate}
+.work .a2{animation:tap .2s ease-in-out .1s infinite alternate}
+.work .ln{transform-origin:left;animation:ln 1.6s steps(8) infinite}
+.work .ln:nth-of-type(2){animation-delay:.3s}.work .ln:nth-of-type(3){animation-delay:.7s}.work .ln:nth-of-type(4){animation-delay:1s}
+.work .steam{animation:steam 2.4s ease-in-out infinite}
+.sleep .upper{animation:breathe 3.6s ease-in-out infinite}
+.zz text{opacity:0;animation:zz 3.6s ease-in-out infinite}
+.zz text:nth-child(2){animation-delay:1.2s}.zz text:nth-child(3){animation-delay:2.4s}
+.ready .head{animation:sway 4s ease-in-out infinite}
+.standby{animation:flick 1.8s infinite alternate}
+@keyframes bob{50%{transform:translateY(1.5px)}}
+@keyframes tap{to{transform:translateY(-2.5px)}}
+@keyframes ln{0%{transform:scaleX(.15)}100%{transform:scaleX(1)}}
+@keyframes steam{0%{transform:translateY(0);opacity:.6}100%{transform:translateY(-8px);opacity:0}}
+@keyframes breathe{50%{transform:translateY(1.5px)}}
+@keyframes zz{0%{transform:translate(0,0);opacity:0}20%{opacity:1}100%{transform:translate(10px,-22px);opacity:0}}
+@keyframes sway{50%{transform:rotate(3deg)}}
+.pod .crewn{position:absolute;top:44px;right:14px;font:700 12px "Chakra Petch",sans-serif;color:var(--run)}
+/* dock */
+body{padding-bottom:150px}
+#dock{position:fixed;left:0;right:0;bottom:0;z-index:30;background:color-mix(in srgb,var(--panel) 92%,transparent);backdrop-filter:blur(12px);border-top:1px solid var(--line);box-shadow:0 -10px 34px rgb(0 0 0 / .22)}
+#dock .wrap{padding-block:10px 14px;display:grid;gap:8px}
+.dh{display:flex;align-items:center;gap:10px}
+.dh b{font:600 17px "Chakra Petch",sans-serif}
+.orb{width:14px;height:14px;border-radius:50%;background:var(--hot);box-shadow:0 0 12px var(--hot)}
+.dstat{font-size:13px;color:var(--dim);margin-right:auto}
+.dstat.on{color:var(--run)}
+.dbt{min-height:36px;font-size:13px;padding:0 12px}
+#dock.closed #dBody{display:none}
+#dock #chat{max-height:38vh;min-height:80px}
+#cf{margin-top:0}
+#cin{height:52px;font-size:17px;border-radius:12px;padding:0 16px}
+#cf .pri,#cf .mic{height:52px;border-radius:12px}
+.wl{height:6px;border-radius:3px;background:var(--line);margin-top:8px;overflow:hidden}
+.wl i{display:block;height:100%;background:linear-gradient(90deg,var(--ok),var(--rev),var(--hot));background-size:340px 100%;border-radius:3px}
+.wlt{font-size:12px;color:var(--dim);margin-top:3px}
+.pod.mgr .now{min-height:0}
 footer{color:var(--dim);font-size:13px;padding:0 20px 32px;max-width:1240px;margin:0 auto}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -197,26 +242,32 @@ footer{color:var(--dim);font-size:13px;padding:0 20px 32px;max-width:1240px;marg
 <div class="wrap stats" id="stats"></div>
 </header>
 
-<section class="floor"><div class="wrap">
-  <h2>The floor</h2><p class="hint">Each desk is a crew: one goal, worked on by its own set of Claude sessions. The lights in front of a desk are its sessions, lit while they run.</p>
-  <div id="pods"></div>
-</div></section>
-
-<section class="ops"><div class="wrap">
-  <div class="panel" id="mgrPanel">
-    <h2>Floor manager</h2>
-    <p class="hint">Tell the floor manager what you need. It breaks work into tasks, hands them to the right agents and moves things along on this board. Every request becomes a Claude Code prompt that runs on your PC. Sent from your phone or a browser, it waits and starts as soon as the desktop app is open.</p>
-    <div id="chat" aria-live="polite"></div>
-    <form id="cf"><input id="cin" placeholder="e.g. Plan a launch for my app and split it across the team" aria-label="Message the floor manager" autocomplete="off"><button type="button" id="mic" class="mic" hidden aria-label="Speak to the floor manager" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="pri" id="csend">Send</button></form>
-    <div class="mopt"><label><input type="checkbox" id="mAuto" checked> Run every request in Claude Code</label><label><input type="checkbox" id="mEdit"> Let Claude edit files</label><label>Folder <input id="mCwd" placeholder="~" autocomplete="off"></label></div>
-    <div class="sugs" id="sugs"></div>
+<section class="floor"><div class="wrap floorgrid">
+  <div>
+    <h2>The floor</h2><p class="hint">Each desk is a crew of Claude sessions working toward one goal. Working crews type away; idle crews nap.</p>
+    <div id="pods"></div>
   </div>
-  <div class="panel">
+  <div class="panel" id="activePanel">
     <h2>Active work</h2>
     <p class="hint">Running and review tasks, newest first. Finished work goes to the recycling bin.</p>
     <div id="active"></div>
   </div>
 </div></section>
+
+<div id="dock" class="closed"><div class="wrap">
+  <div class="dh">
+    <span class="orb" aria-hidden="true"></span>
+    <b>Floor manager</b><span class="dstat" id="dstat">Ready</span>
+    <button type="button" class="dbt" id="dSet" aria-expanded="false">Settings</button>
+    <button type="button" class="dbt" id="dHist" aria-expanded="false">Show chat</button>
+  </div>
+  <div id="dBody">
+    <div id="chat" aria-live="polite"></div>
+    <div class="sugs" id="sugs"></div>
+  </div>
+  <div class="mopt" id="dOpts" hidden><label><input type="checkbox" id="mAuto" checked> Run every request in Claude Code</label><label><input type="checkbox" id="mEdit"> Let Claude edit files</label><label>Folder <input id="mCwd" placeholder="~" autocomplete="off"></label></div>
+  <form id="cf"><input id="cin" placeholder="Tell the floor manager what you need…" aria-label="Message the floor manager" autocomplete="off"><button type="button" id="mic" class="mic" hidden aria-label="Speak to the floor manager" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="pri" id="csend">Send</button></form>
+</div></div>
 
 <section class="con" hidden><div class="wrap">
   <div class="panel">
@@ -344,43 +395,60 @@ const mgr=()=>agents.find(a=>a.manager);
 const workers=()=>agents.filter(a=>!a.manager);
 
 /* render */
-function seats(a,c,on){const k=crewCount(a),n=Math.min(Math.max(k.live,Math.min(k.total,6)),6);let g="";
-  for(let i=0;i<n;i++){const x=140+((i%3)-1)*13,y=72+Math.floor(i/3)*12,live=i<k.live&&on;g+=`<circle cx="${x+16}" cy="${y}" r="4.5" fill="${live?c:"var(--off)"}" opacity="${live?1:.6}"${live?' class="screen"':""}/>`}return g}
-function desk(a){
-  const t=tasks.find(t=>t.agentId===a.id&&t.status==="running");
-  const c=a.manager?"#ff6e4d":(LIGHTS[a.color]||LIGHTS.ice), on=a.status!=="offline";
-  const scr=on?(t?"var(--run)":a.status==="idle"?"var(--rev)":c):"var(--off)";
-  const ini=esc((a.name||"?").trim().slice(0,2).toUpperCase());
-  return `<svg viewBox="0 0 200 120" aria-hidden="true">
-  <polygon points="100,62 180,92 100,120 20,92" fill="var(--line)" opacity=".5"/>
-  <polygon points="30,70 100,44 170,70 100,96" fill="var(--panel)" stroke="var(--line)"/>
-  <polygon points="30,70 100,96 100,104 30,78" fill="var(--line)"/>
-  <polygon points="100,96 170,70 170,78 100,104" fill="var(--line)" opacity=".7"/>
-  <g class="${on?"screen":""}"><polygon points="70,22 128,4 128,40 70,58" fill="${scr}" opacity=".9"/>
-  <polygon points="74,26 124,10 124,26 74,42" fill="#fff" opacity=".18"/></g>
-  ${a.manager?'<polygon points="40,40 64,31 64,52 40,61" fill="'+scr+'" opacity=".6"/>':""}
-  <polygon points="96,46 104,43 104,52 96,55" fill="var(--line)"/>
-  <polygon points="78,74 108,63 122,68 92,79" fill="var(--line)" opacity=".9"/>
-  ${t&&on?'<g class="type"><rect x="88" y="68" width="5" height="3" fill="var(--run)"/><rect x="97" y="65" width="5" height="3" fill="var(--run)"/><rect x="106" y="62" width="5" height="3" fill="var(--run)"/></g>':""}
-  ${(t||a.status==="busy")&&on?`<circle class="pulse" cx="150" cy="40" r="15" fill="none" stroke="${c}" stroke-width="2"/>`:""}
-  <circle cx="150" cy="40" r="15" fill="${on?c:"var(--off)"}" opacity=".95"/>
-  <circle cx="150" cy="40" r="21" fill="none" stroke="${on?c:"var(--off)"}" opacity=".35"/>
-  <text x="150" y="45" text-anchor="middle" font-family="Chakra Petch" font-weight="700" font-size="13" fill="#04131a">${ini}</text>
-  ${a.manager?"":seats(a,c,on)}
-  </svg>`;
-}
 function crewCount(a){const ts=tasks.filter(t=>t.agentId===a.id);return{live:ts.filter(t=>(t.run&&t.run.state==="running")||(t.src==="claude"&&t.status==="running")).length,total:ts.filter(t=>t.run||t.src==="claude").length}}
-function crewLine(a){const c=crewCount(a);return c.live?`${c.live} Claude session${c.live>1?"s":""} working`:c.total?`${c.total} Claude session${c.total>1?"s":""} so far`:"No Claude sessions yet"}
+function load(a){const ts=tasks.filter(t=>t.agentId===a.id&&t.status!=="done");const run=ts.filter(t=>t.status==="running").length,k=crewCount(a);
+  const open=a.manager?tasks.filter(t=>t.by==="manager"&&t.status!=="done").length:ts.length;
+  const state=a.status==="offline"?"off":a.manager?(busy?"work":"ready"):(run||k.live?"work":"sleep");
+  const lvl=open===0?["Free",0]:open<=2?["Light load",.3]:open<=5?["Busy",.65]:["Swamped",1];
+  return{open,run,live:k.live,total:k.total,state,lvl}}
+const SKIN=["#f2c9a0","#d9a374","#a86f45","#6e4528"];
+function scene(a,L){
+  const c=a.manager?"#ff6e4d":(LIGHTS[a.color]||LIGHTS.ice),st=L.state,skin=SKIN[(a.id||"").length%4];
+  const scr=st==="work"?"#0f2f3c":st==="ready"?"#122630":"#071014";
+  const lines=st==="work"?[0,1,2,3].map(i=>`<rect class="ln" x="130" y="${49+i*7}" width="${[40,28,36,22][i]}" height="3" rx="1.5" fill="${i%2?c:"#8fe6ff"}" opacity=".85"/>`).join(""):"";
+  const stack=Math.min(L.open,9);let papers="";for(let i=0;i<stack;i++)papers+=`<rect x="${186+(i%2)}" y="${92-i*3}" width="16" height="3" rx=".5" fill="${i%3?"#e8eef1":"#cfd9de"}" stroke="#9fb3bd" stroke-width=".4"/>`;
+  const chair=`<rect x="28" y="60" width="8" height="46" rx="3" fill="#24323a"/><rect x="28" y="100" width="42" height="7" rx="3" fill="#2d3e47"/><rect x="46" y="107" width="5" height="21" fill="#24323a"/><rect x="31" y="127" width="36" height="4" rx="2" fill="#24323a"/>`;
+  const deskG=`<rect x="86" y="96" width="122" height="7" rx="2" fill="var(--panel)" stroke="var(--line)"/><rect x="94" y="103" width="5" height="33" fill="var(--line)"/><rect x="196" y="103" width="5" height="33" fill="var(--line)"/>
+    <rect x="150" y="82" width="6" height="14" fill="#3a4b54"/><rect x="138" y="94" width="30" height="3" rx="1" fill="#3a4b54"/>
+    <rect x="122" y="40" width="62" height="44" rx="4" fill="#0b1418" stroke="#33454e"/><rect x="126" y="44" width="54" height="36" rx="2" fill="${scr}"/>${lines}
+    ${st==="sleep"?'<circle class="standby" cx="153" cy="62" r="2.5" fill="#ffc44d"/>':""}${st==="ready"?`<circle cx="153" cy="62" r="7" fill="none" stroke="${c}" opacity=".7"/>`:""}
+    <rect x="100" y="92" width="34" height="4" rx="1" fill="#5b6b73"/>
+    <rect x="108" y="85" width="9" height="11" rx="2" fill="${c}"/>${st==="work"?'<path class="steam" d="M111 82 q2 -3 0 -6 M115 82 q2 -3 0 -6" stroke="#cfd9de" stroke-width="1" fill="none"/>':""}
+    ${papers}`;
+  const headG=(x,y)=>`<g class="head"><circle cx="${x}" cy="${y}" r="12" fill="${skin}"/><path d="M${x-12} ${y-2} a12 12 0 0 1 24 -3 Q${x+2} ${y-17} ${x-12} ${y-2}Z" fill="#1d262b"/>
+    <path d="M${x-11} ${y-3} a11 11 0 0 1 22 0" stroke="${c}" stroke-width="2.5" fill="none"/><rect x="${x+9}" y="${y-4}" width="4" height="8" rx="2" fill="${c}"/>
+    ${st==="sleep"?`<path d="M${x+3} ${y+1} h6" stroke="#1d262b" stroke-width="1.5"/>`:`<rect x="${x+3}" y="${y-2}" width="9" height="3.5" rx="1.75" fill="${st==="work"?"#8fe6ff":c}" opacity=".95"/>`}</g>`;
+  let person="";
+  if(st==="work"||st==="ready"){
+    person=`<path d="M56 101 L84 103 L86 128" stroke="#24323a" stroke-width="9" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="44" y="62" width="24" height="42" rx="11" fill="${c}"/><rect x="44" y="62" width="24" height="42" rx="11" fill="#000" opacity=".15"/>
+    ${headG(60,49)}
+    <path d="M60 72 L78 86" stroke="${c}" stroke-width="7" stroke-linecap="round"/>
+    <g class="a1"><path d="M78 86 L104 91" stroke="${c}" stroke-width="6" stroke-linecap="round"/><circle cx="105" cy="91" r="3.2" fill="${skin}"/></g>
+    <g class="a2"><path d="M76 84 L114 89" stroke="${c}" stroke-width="5" stroke-linecap="round" opacity=".75"/><circle cx="115" cy="89" r="3" fill="${skin}"/></g>`;
+  }else if(st==="sleep"){
+    person=`<path d="M56 101 L84 103 L86 128" stroke="#24323a" stroke-width="9" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <g class="upper"><g transform="rotate(48 56 102)"><rect x="44" y="62" width="24" height="42" rx="11" fill="${c}" opacity=".8"/>${headG(60,49)}</g></g>
+    <path d="M80 92 L112 94" stroke="${c}" stroke-width="7" stroke-linecap="round" opacity=".8"/>
+    <g class="zz" font-family="Chakra Petch" font-weight="700" fill="var(--dim)"><text x="104" y="52" font-size="11">z</text><text x="110" y="44" font-size="13">z</text><text x="117" y="35" font-size="15">Z</text></g>`;
+  }
+  return `<svg class="scene ${st}" viewBox="0 0 220 142" aria-hidden="true"><ellipse cx="112" cy="136" rx="98" ry="6" fill="var(--line)" opacity=".55"/>${chair}${deskG}${person}
+    ${L.live>1?`<text x="182" y="36" font-family="Chakra Petch" font-weight="700" font-size="13" fill="var(--run)" text-anchor="end">×${L.live}</text>`:""}</svg>`;
+}
+function crewLine(a,L){return L.live?`${L.live} Claude session${L.live>1?"s":""} working`:L.total?`${L.total} Claude session${L.total>1?"s":""} so far`:"No Claude sessions yet"}
+const SLBL={work:"Working",sleep:"Napping",off:"Offline",ready:"Ready"};
 function renderPods(){
-  const list=[...agents].sort((a,b)=>(b.manager?1:0)-(a.manager?1:0));
-  $("#pods").innerHTML=list.map(a=>{
+  const rows=agents.map(a=>({a,L:load(a)}));
+  rows.sort((x,y)=>(y.a.manager?1:0)-(x.a.manager?1:0)||(y.L.live-x.L.live)||(y.L.run-x.L.run)||(y.L.open-x.L.open)||((x.a.created||0)-(y.a.created||0)));
+  $("#pods").innerHTML=rows.map(({a,L})=>{
     const run=tasks.filter(t=>t.agentId===a.id&&t.status==="running");
-    const open=tasks.filter(t=>t.agentId===a.id&&t.status!=="done").length;
-    const now=a.manager?`<em>Delegated</em>${tasks.filter(t=>t.by==="manager"&&t.status!=="done").length} open tasks · press to talk`
-      :`<em>${crewLine(a)}</em>${run.length?esc(run[0].title)+(run.length>1?` <span class="role">+${run.length-1} more</span>`:""):open?open+" open task"+(open>1?"s":""):"Nothing open"}`;
-    return `<div class="pod${a.manager?" mgr":""}${a.status==="offline"?" off":a.status==="idle"&&!run.length?" idle":""}" tabindex="0" role="button" data-a="${esc(a.id)}" style="--c:${a.manager?"var(--hot)":LIGHTS[a.color]||LIGHTS.ice}">
-    <span class="chip s-${esc(a.status)}">${SNAME[a.status]||"Online"}</span>${desk(a)}
-    <h3>${esc(a.name)}</h3>${a.src==="claude"?'<span class="syn">Real Claude session</span>':""}<div class="role">${esc(a.role||"General agent")}</div>
+    const now=a.manager?`<em>${busy?"Working on your request":"Ready for your next request"}</em>${L.open} delegated task${L.open===1?"":"s"} open`
+      :`<em>${crewLine(a,L)}</em>${run.length?esc(run[0].title)+(run.length>1?` <span class="role">+${run.length-1} more</span>`:""):L.open?L.open+" open task"+(L.open>1?"s":""):"Nothing open"}`;
+    const chipCls=L.state==="work"?"s-busy":L.state==="sleep"?"s-idle":L.state==="off"?"s-offline":"s-online";
+    return `<div class="pod${a.manager?" mgr":""}${L.state==="off"?" off":""}" tabindex="0" role="button" data-a="${esc(a.id)}" style="--c:${a.manager?"var(--hot)":LIGHTS[a.color]||LIGHTS.ice}">
+    <span class="chip ${chipCls}">${SLBL[L.state]}</span>${scene(a,L)}
+    <h3>${esc(a.name)}</h3><div class="role">${esc(a.role||"General crew")}</div>
+    ${a.manager?"":`<div class="wl" title="Workload"><i style="width:${Math.round(L.lvl[1]*100)}%"></i></div><div class="wlt">${L.lvl[0]} · ${L.open} open</div>`}
     <div class="now">${now}</div></div>`}).join("")
   +`<button class="pod addpod" id="addPod">+ New crew</button>`;
 }
@@ -510,7 +578,7 @@ document.addEventListener("click",e=>{
   if(e.target.closest("#addPod"))return openAgent();
   const rs=e.target.closest("[data-restore]");if(rs){const t=tasks.find(x=>x.id===rs.dataset.restore);if(t)move(t,{status:"queued"});return}
   const tk=e.target.closest(".task,.feed li,.bin b");if(tk)return openTask(tasks.find(x=>x.id===tk.dataset.t));
-  const pd=e.target.closest(".pod[data-a]");if(pd){const a=agent(pd.dataset.a);if(a&&a.manager){$("#mgrPanel").scrollIntoView({behavior:"smooth",block:"center"});$("#cin").focus({preventScroll:true});return}return openAgent(a)}
+  const pd=e.target.closest(".pod[data-a]");if(pd){const a=agent(pd.dataset.a);if(a&&a.manager){openDock();$("#cin").focus();return}return openAgent(a)}
 });
 document.addEventListener("keydown",e=>{if(e.key!=="Enter"&&e.key!==" ")return;const el=document.activeElement;
   if(el&&(el.matches(".task")||el.matches(".feed li")||el.matches(".pod[data-a]"))){e.preventDefault();el.click()}});
@@ -590,7 +658,7 @@ async function send(text){
   if(busy||!text.trim())return;const s=await window.claude?.use?.("sample").catch(()=>null);
   say("user",text.trim());
   if(!s){say("fm","I can't reach Claude from this view. Open the page while signed in to claude.ai (or in the desktop app) to talk to me.");return}
-  busy=true;liveText="";renderChat();$("#csend").disabled=true;
+  busy=true;liveText="";renderChat();renderPods();$("#csend").disabled=true;
   const hist=[...chat].filter(m=>m.role!=="act").sort((a,b)=>a.at-b.at).slice(-16).map(m=>({role:m.role==="user"?"user":"assistant",content:m.text}));
   while(hist.length&&hist[0].role!=="user")hist.shift();
   hist[0]={role:"user",content:SYS+SYSX+"\n\nToday is "+new Date().toDateString()+".\n\n"+hist[0].content};
@@ -600,10 +668,10 @@ async function send(text){
   }catch(e){busy=false;say("fm",e&&e.code==="rate_limited"?"I'm being rate limited. Give me a minute and try again.":e&&e.code==="not_granted"?"I need your permission to use Claude on this page. Send again and allow it when asked.":"Something went wrong: "+(e&&e.message||e))}
   $("#csend").disabled=false;render();
 }
-$("#cf").addEventListener("submit",e=>{e.preventDefault();const v=$("#cin").value;$("#cin").value="";send(v)});
+$("#cf").addEventListener("submit",e=>{e.preventDefault();const v=$("#cin").value;$("#cin").value="";if(v.trim())openDock();send(v)});
 const SUG=["What is everyone working on?","What needs my review?"];
 $("#sugs").innerHTML=SUG.map(s=>`<button type="button">${esc(s)}</button>`).join("");
-$("#sugs").addEventListener("click",e=>{const b=e.target.closest("button");if(b)send(b.textContent)});
+$("#sugs").addEventListener("click",e=>{const b=e.target.closest("button");if(b){openDock();send(b.textContent)}});
 
 /* Claude Code runner (installed desktop app only) */
 let dk=null,instState="unavailable";const procs={};
@@ -801,7 +869,7 @@ document.querySelectorAll("[data-lib]").forEach(b=>b.onclick=()=>{lib=b.dataset.
 $("#libList").addEventListener("click",e=>{const g=x=>e.target.closest(x);let b;
   if(g("#pNew"))return openPrompt();
   if(b=g("[data-use]")){const p=prompts.find(x=>x.id===b.dataset.use);if(p){$("#lPrompt").value=p.text;$("#lPrompt").focus()}return}
-  if(b=g("[data-ask]")){const p=prompts.find(x=>x.id===b.dataset.ask);if(p){$("#mgrPanel").scrollIntoView({behavior:"smooth",block:"center"});send(p.text)}return}
+  if(b=g("[data-ask]")){const p=prompts.find(x=>x.id===b.dataset.ask);if(p){openDock();send(p.text)}return}
   if(b=g("[data-pe]"))return openPrompt(prompts.find(x=>x.id===b.dataset.pe));
   if(b=g("[data-cmd]")){const c=cmds[+b.dataset.cmd];$("#lPrompt").value="/"+c.name+" ";$("#lPrompt").focus();return}
   if(b=g("[data-sub]")){$("#lAgent").value=subs[+b.dataset.sub].name;$("#lPrompt").focus()}});
@@ -817,6 +885,14 @@ async function scanDefs(){
   renderLib();
 }
 $("#lCwd").addEventListener("change",()=>{scanDefs().catch(()=>{})});
+
+/* dock */
+function openDock(){$("#dock").classList.remove("closed");$("#dHist").textContent="Hide chat";$("#dHist").setAttribute("aria-expanded","true");renderChat();padDock()}
+$("#dHist").onclick=()=>{if($("#dock").classList.contains("closed"))openDock();else{$("#dock").classList.add("closed");$("#dHist").textContent="Show chat";$("#dHist").setAttribute("aria-expanded","false");padDock()}};
+$("#dSet").onclick=()=>{const h=!$("#dOpts").hidden;$("#dOpts").hidden=h;$("#dSet").setAttribute("aria-expanded",String(!h));padDock()};
+function padDock(){document.body.style.paddingBottom=($("#dock").offsetHeight+24)+"px"}
+const dockRO=new ResizeObserver(padDock);dockRO.observe($("#dock"));
+setInterval(()=>{const d=$("#dstat");d.textContent=busy?"Working on your request…":(dk&&dk.childProcess?"Ready · runs on your PC":"Ready");d.classList.toggle("on",busy)},800);
 
 /* voice input */
 let dict=null,dictBase="";
