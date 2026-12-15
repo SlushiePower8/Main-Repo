@@ -240,6 +240,10 @@ body{padding-bottom:150px}
 .pl p{grid-column:1/-1;margin:0;font-size:13px;color:var(--dim);line-height:1.35}.pl .pb{display:flex;gap:6px}.pl .pb button{padding:4px 10px;font-size:13px}.pl .msg{grid-column:1/-1;font-size:12px;color:var(--hot);white-space:pre-wrap;word-break:break-word}
 .btnlink{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:8px;padding:8px 14px;color:var(--acc);text-decoration:none;font-size:15px}.btnlink:hover{border-color:var(--acc)}
 .pod.cloud{--c:var(--hot)}.pod .cl{font-size:11px;color:var(--hot);border:1px solid var(--hot);border-radius:999px;padding:0 7px;margin-left:6px;vertical-align:2px}
+.ov .ovh{display:flex;justify-content:space-between;align-items:center;gap:10px}.ov .ovh .chip{position:static}
+.ovr{margin:-6px 0 0;color:var(--dim);font-size:14px}.ovk{display:grid;gap:2px;border-top:1px dashed var(--line);padding-top:10px}.ovk span{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}.ovk b{font-size:17px;font-weight:600}
+.ovn{margin:0;font-size:13px;color:var(--hot);min-height:1em}.ovb{display:grid;grid-template-columns:1fr 1fr;gap:10px}.ovb button{padding:12px;font-size:16px}
+button.danger{border-color:var(--hot);color:var(--hot);background:transparent}button.danger:hover{background:color-mix(in srgb,var(--hot) 12%,transparent)}
 dialog.wide{width:min(760px,calc(100vw - 24px))}
 .rpstrip{display:flex;flex-wrap:wrap;gap:4px}.rpstrip button{min-width:30px;padding:3px 6px;font-size:12px}.rpstrip button[aria-current="true"]{background:var(--acc);color:var(--bg);border-color:var(--acc)}
 .rpfile{font:600 14px "Chakra Petch",sans-serif;word-break:break-all}.rpfile small{font:400 12px Inter,sans-serif;color:var(--dim);margin-left:8px}
@@ -276,7 +280,7 @@ footer{color:var(--dim);font-size:13px;padding:0 20px 32px;max-width:1240px;marg
 <body>
 <header><div class="wrap">
   <div class="hd"><h1>Operations floor</h1><p class="sub">Tell the floor manager what you need. Your crews of Claude sessions do the work.</p></div>
-  <div class="acts"><button id="inst" hidden>Install as app</button><button id="sAccess" class="pri" hidden>Allow full access to Claude</button><button id="plBtn">Plugins</button><button id="addAgent">New crew</button><button class="pri" id="addTask">New task</button></div>
+  <div class="acts"><button id="inst" hidden>Install as app</button><button id="sAccess" class="pri" hidden>Allow full access to Claude</button><button id="plBtn">Plugins</button><button class="pri" id="addTask">New task</button></div>
 </div>
 <div class="wrap stats" id="stats"></div>
 </header>
@@ -370,6 +374,14 @@ footer{color:var(--dim);font-size:13px;padding:0 20px 32px;max-width:1240px;marg
   <label>Message this agent<textarea id="cMsg" rows="2" maxlength="4000" placeholder="Steer it or give it the next step"></textarea></label>
   <p class="hint" id="cHint" style="margin:0;color:var(--dim);font-size:13px"></p>
   <div class="dbtn"><a id="cOpen" class="btnlink" target="_blank" rel="noopener" hidden>Open in Claude</a><button type="button" id="cRetry" hidden>Try again</button><button type="button" id="cDone">Finished, remove desk</button><button type="button" id="cX">Close</button><button type="button" class="pri" id="cSend">Send</button></div>
+</form></dialog>
+<dialog id="dO"><form method="dialog" class="ov">
+  <div class="ovh"><h3 id="oH">Agent</h3><span id="oState" class="chip"></span></div>
+  <p id="oRole" class="ovr"></p>
+  <div class="ovk"><span>Working on</span><b id="oNow"></b></div>
+  <div class="ovk"><span>Workload</span><b id="oLoad"></b></div>
+  <p id="oNote" class="ovn"></p>
+  <div class="dbtn ovb"><button type="button" class="danger" id="oFire">Fire</button><button type="button" class="pri" id="oKeep">Let him work</button></div>
 </form></dialog>
 <dialog id="dR" class="wide"><form method="dialog">
   <h3>Replay Theater</h3>
@@ -518,16 +530,17 @@ function scene(a,L){
 }
 const blastKey=h=>"hq-bl-"+h.sid+"-"+h.at;
 const blastSeen=h=>{try{return!!localStorage.getItem(blastKey(h))}catch(e){return false}};
+function cloudBub(a){const id=esc(a.id);return `<div class="bub auth" data-ba="${id}"><b>Couldn't start in the cloud</b><p>${esc(((a.cloud||{}).error||"").slice(0,200))}</p><p>Try again?</p>
+  <div class="bb"><button type="button" class="pri" data-cretry="${id}">Accept</button><button type="button" data-cdrop="${id}">Decline</button></div></div>`}
 function blastBub(a){const h=a.held,id=esc(a.id);return `<div class="bub blast" data-ba="${id}"><b>Blast Radius held a risky command</b><p>Claude stopped before running this, so nothing changed:</p>${h.cmd?`<code>${esc(h.cmd)}</code>`:""}
   <p class="res">${esc(h.text.replace(/^Blast Radius held this command and did not run it: /,""))}</p>
-  <div class="bb"><button type="button" class="pri" data-bterm="${id}">Review in terminal</button><button type="button" data-bok="${id}">Dismiss</button></div></div>`}
+  <div class="bb"><button type="button" class="pri" data-bterm="${id}">Accept</button><button type="button" data-bok="${id}">Decline</button></div></div>`}
 function bubble(t){const r=t.run,id=esc(t.id);
   if(r.state==="needs_auth")return `<div class="bub auth" data-bt="${id}"><b>Needs your OK</b><p>${esc(t.title)}</p>
     <ul>${(r.denials||[]).map(d=>`<li><code>${esc(d.tool)}</code>${d.what?" "+esc(d.what):""}</li>`).join("")}</ul>
-    <div class="bb"><button type="button" class="pri" data-allow="${id}">Allow</button><button type="button" data-deny="${id}">Deny</button><button type="button" data-open="${id}">Details</button></div></div>`;
+    <div class="bb"><button type="button" class="pri" data-allow="${id}">Accept</button><button type="button" data-deny="${id}">Decline</button></div></div>`;
   return `<div class="bub rev" data-bt="${id}"><b>Ready for your review</b><p>${esc(t.title)}</p>${r.result?`<p class="res">${esc(r.result.slice(0,220))}${r.result.length>220?"…":""}</p>`:""}
-    <div class="bb">${(agent(t.agentId)||{}).selfRepo?`<button type="button" class="pri" data-publish="${id}">Approve and publish</button>`:`<button type="button" class="pri" data-approve="${id}">Approve</button>`}<button type="button" data-back="${id}">Send back</button><button type="button" data-open="${id}">Details</button></div>
-    <form class="backf" data-backf="${id}" hidden><input placeholder="What should Claude change?" aria-label="Feedback for Claude" maxlength="2000"><button class="pri">Send</button></form></div>`}
+    <div class="bb">${(agent(t.agentId)||{}).selfRepo?`<button type="button" class="pri" data-publish="${id}">Accept</button>`:`<button type="button" class="pri" data-approve="${id}">Accept</button>`}<button type="button" data-decline="${id}">Decline</button></div></div>`}
 function sessList(a){return `<ul class="sl">${a.sess.slice(0,3).map(x=>`<li><button type="button" class="slb${x.active?" on":""}" data-sc="${esc(x.id)}" title="Continue this session${x.pct!=null?" · "+x.pct+"% of context":""}">${esc(x.title)}</button>${x.edits&&floorFiles[x.id]?`<button type="button" class="rpb" data-rp="${esc(x.id)}" title="Replay Theater: step through the last turn's edits">▶ ${x.edits}</button>`:""}</li>`).join("")}</ul>`}
 function crewLine(a,L){return L.live?`${L.live} Claude session${L.live>1?"s":""} working`:L.total?`${L.total} Claude session${L.total>1?"s":""} so far`:"No Claude sessions yet"}
 const SLBL={work:"Working",sleep:"Napping",off:"Offline",ready:"Ready",ask:"Needs you"};
@@ -543,12 +556,12 @@ function renderPods(){
     :a.sess&&a.sess.length?`<em>${crewLine(a,L)}</em>${sessList(a)}`:`<em>${crewLine(a,L)}</em>${run.length?esc(run[0].title)+(run.length>1?` <span class="role">+${run.length-1} more</span>`:""):L.open?L.open+" open task"+(L.open>1?"s":""):"Nothing open"}`;
     const chipCls=L.state==="work"?"s-busy":L.state==="sleep"?"s-idle":L.state==="off"?"s-offline":L.state==="ask"?"s-ask":"s-online";
     return `<div class="pod${a.manager?" mgr":""}${a.src==="cloud"?" mgr cloud":""}${L.state==="off"?" off":""}" tabindex="0" role="button" data-a="${esc(a.id)}" style="--c:${a.manager?"var(--hot)":LIGHTS[a.color]||LIGHTS.ice}">
-    <span class="chip ${chipCls}">${SLBL[L.state]}</span>${L.state!=="off"?(L.blast?blastBub(a):L.ask?bubble(L.ask):""):""}${scene(a,L)}
+    <span class="chip ${chipCls}">${SLBL[L.state]}</span>${L.state!=="off"?(L.blast?blastBub(a):a.src==="cloud"&&(a.cloud||{}).state==="failed"?cloudBub(a):L.ask?bubble(L.ask):""):""}${scene(a,L)}
     <h3>${esc(a.name)}${a.src==="cloud"?'<span class="cl">☁ Cloud</span>':""}</h3><div class="role" title="${esc(a.cwd||"")}">${esc(a.manager?"Head agent":a.role||"General crew")}${a.selfRepo?' · <span class="syn">Edits this command center</span>':""}</div>
     ${a.manager?wxLine(mgrCtx,"Head agent"):a.ctx&&a.sess&&a.sess.length?wxLine(a.ctx):""}
     ${a.manager?"":`<div class="wl" title="Workload"><i style="width:${Math.round(L.lvl[1]*100)}%"></i></div><div class="wlt">${L.lvl[0]} · ${L.open} open</div>`}
     <div class="now">${now}</div></div>`}).join("")
-  +`<button class="pod addpod" id="addPod">+ New crew</button>`;
+;
 }
 function lanes(){
   if(view==="group")return[...groups.map(g=>({k:g.id,l:g.name,c:"var(--acc)",f:"groupId",g})),{k:"",l:"No workstream",c:"var(--off)",f:"groupId"}];
@@ -667,7 +680,7 @@ $("#aDel").onclick=()=>{if($("#aAsk").hidden){$("#aAsk").hidden=false;return}
 
 /* interactions */
 $("#addTask").onclick=()=>openTask();
-$("#addAgent").onclick=()=>openAgent();
+
 $("#q").addEventListener("input",renderBoard);$("#fa").addEventListener("change",renderBoard);
 document.addEventListener("click",e=>{
   if(e.target.closest(".bub")){bubClick(e);return}
@@ -680,7 +693,7 @@ document.addEventListener("click",e=>{
   const rs=e.target.closest("[data-restore]");if(rs){const t=tasks.find(x=>x.id===rs.dataset.restore);if(t)move(t,{status:"queued"});return}
   const tk=e.target.closest(".task,.feed li,.bin b");if(tk)return openTask(tasks.find(x=>x.id===tk.dataset.t));
   if(e.target.closest("#pods a"))return;
-  const pd=e.target.closest(".pod[data-a]");if(pd){const a=agent(pd.dataset.a);if(a&&a.src==="cloud")return openCloud(a);if(a&&a.manager){openDock();$("#cin").focus();return}return openAgent(a)}
+  const pd=e.target.closest(".pod[data-a]");if(pd){const a=agent(pd.dataset.a);if(a&&!a.manager)return openOverview(a);if(a&&a.manager){openDock();$("#cin").focus();return}return openAgent(a)}
 });
 document.addEventListener("keydown",e=>{if(e.key!=="Enter"&&e.key!==" ")return;const el=document.activeElement;
   if(el&&(el.matches(".task")||el.matches(".feed li")||el.matches(".pod[data-a]"))){e.preventDefault();el.click()}});
@@ -1213,6 +1226,30 @@ $("#cDone").onclick=()=>{const a=cloudCur;if(!a)return;const t=tk(a.taskId);if(t
 $("#cRetry").onclick=()=>{const a=cloudCur,t=a&&tk(a.taskId);if(!t||!dk||!dk.childProcess)return;$("#dC").close();cloudLaunch(t).catch(e=>say("act",e.message))};
 $("#cX").onclick=()=>$("#dC").close();
 
+/* agent overview: read-only, with Fire or Let him work */
+let ovCur=null;
+function openOverview(a){ovCur=a;const L=load(a),c=a.cloud||{};
+  const ts=tasks.filter(t=>t.agentId===a.id&&t.status!=="done");
+  const cur=L.cur||ts.find(t=>t.status==="running")||ts[0]||null;
+  $("#oH").textContent=a.name;
+  $("#oRole").textContent=a.src==="cloud"?"Cloud agent"+(c.repo?" · "+baseName(c.repo):""):(a.role||"Crew");
+  $("#oState").textContent=SLBL[L.state]||"";$("#oState").className="chip "+(L.state==="work"?"s-busy":L.state==="sleep"?"s-idle":L.state==="ask"?"s-ask":"s-online");
+  $("#oNow").textContent=cur?cur.title:"Nothing right now";
+  $("#oLoad").textContent=ts.length+" task"+(ts.length===1?"":"s");
+  $("#oFire").textContent="Fire";$("#oFire").dataset.sure="";$("#oNote").textContent="";
+  $("#dO").showModal()}
+async function fire(a){const ts=tasks.filter(t=>t.agentId===a.id&&t.status!=="done");let note="";
+  for(const t of ts){const p=procs[t.id];if(p){try{await p.kill()}catch(e){}}
+    t.pendingRun=false;t.run={...(t.run||{}),state:"fired",reviewed:true};move(t,{status:"done"})}
+  if(a.src==="cloud"&&a.cloud&&CSID.test(a.cloud.sid||"")&&dk&&dk.childProcess){
+    try{await cloudSend(a,"STOP. The person fired this agent. Stop all work immediately: do not make further changes, do not push, do not open a pull request. Reply only with 'Stopped.'")}catch(e){note=" The stop message didn't reach the cloud session: "+e.message}}
+  else if(a.src==="cloud"&&a.cloud&&a.cloud.sid)note=" Open the app on your PC to also tell the cloud session to stop.";
+  if(a.src==="cloud"||a.src==="live"||!a.manager){agents=agents.filter(x=>x.id!==a.id);del("agents",a.id)}
+  say("act",`Fired "${a.name}": stopped ${ts.length} task${ts.length===1?"":"s"}.${note}`);render();return note}
+$("#oFire").onclick=()=>{const b=$("#oFire");if(!ovCur)return;
+  if(!b.dataset.sure){b.dataset.sure="1";b.textContent="Yes, fire him";$("#oNote").textContent="This stops what he's doing and removes his desk.";return}
+  b.disabled=true;fire(ovCur).then(n=>{b.disabled=false;$("#dO").close()},e=>{b.disabled=false;$("#oNote").textContent=e.message})};
+$("#oKeep").onclick=()=>$("#dO").close();
 /* Replay Theater: step through the file edits of a session's last turn */
 let rpList=[],rpI=0;
 function diffHtml(o,n){const a=o?o.split("\n"):[],b=n?n.split("\n"):[];let i=0;while(i<a.length&&i<b.length&&a[i]===b[i])i++;let j=0;while(j<a.length-i&&j<b.length-i&&a[a.length-1-j]===b[b.length-1-j])j++;
@@ -1269,7 +1306,10 @@ function bubClick(e){const g=x=>e.target.closest(x);let b;
     openTerm({id:a.held.sid,cwd:a.held.cwd}).then(()=>{try{localStorage.setItem(blastKey(a.held),"1")}catch(er){}render()},er=>say("act",er.message));return}
   if(b=g("[data-open]"))return openTask(tk(b.dataset.open));
   if(b=g("[data-publish]")){const t=tk(b.dataset.publish);if(!t)return;if(!dk||!dk.fs)return needPC(b);b.disabled=true;b.textContent="Publishing…";
-    publishSelf(t).catch(er=>{b.disabled=false;b.textContent="Approve and publish";const bb=b.closest(".bub");const p=document.createElement("p");p.className="pcnote";p.textContent=er.message;bb.appendChild(p)});return}
+    publishSelf(t).catch(er=>{b.disabled=false;b.textContent="Accept";const bb=b.closest(".bub");const p=document.createElement("p");p.className="pcnote";p.textContent=er.message;bb.appendChild(p)});return}
+  if(b=g("[data-decline]")){const t=tk(b.dataset.decline);if(!t)return;t.run={...t.run,reviewed:true,declined:true};move(t,{status:"done"});say("act",`Declined "${t.title}"`);return}
+  if(b=g("[data-cretry]")){const a=agent(b.dataset.cretry),t=a&&tk(a.taskId);if(!t)return;if(!dk||!dk.childProcess)return needPC(b);cloudLaunch(t).catch(er=>say("act",er.message));return}
+  if(b=g("[data-cdrop]")){const a=agent(b.dataset.cdrop);if(a)fire(a);return}
   if(b=g("[data-approve]")){const t=tk(b.dataset.approve);if(!t)return;t.run={...t.run,reviewed:true};move(t,{status:"done"});say("act",`Approved "${t.title}"`);return}
   if(b=g("[data-deny]")){const t=tk(b.dataset.deny);if(!t)return;t.run={...t.run,state:"denied"};move(t,{status:"queued"});say("act",`Denied permission for "${t.title}"`);return}
   if(b=g("[data-allow]")){const t=tk(b.dataset.allow);if(!t)return;const tools=[...new Set((t.run.denials||[]).map(d=>d.tool))];
