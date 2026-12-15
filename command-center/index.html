@@ -482,9 +482,9 @@ function crewCount(a){const ts=tasks.filter(t=>t.agentId===a.id);const app=ts.fi
   return{live:Math.max(app,scan),scan,total:Math.max(ts.filter(t=>t.run).length,(a.sess||[]).length)}}
 function load(a){const ts=tasks.filter(t=>t.agentId===a.id&&t.status!=="done");const run=ts.filter(t=>t.status==="running").length,k=crewCount(a);
   const open=a.manager?tasks.filter(t=>t.by==="manager"&&t.status!=="done").length:ts.length;
-  const ask=a.manager?null:(ts.find(t=>t.run&&t.run.state==="needs_auth")||ts.find(t=>t.status==="review"&&t.run&&t.run.state==="done"&&!t.run.reviewed)||null);
+  const ask=a.manager?(ts.find(t=>t.publishApp&&t.status==="review"&&!(t.run||{}).reviewed)||null):(ts.find(t=>t.run&&t.run.state==="needs_auth")||ts.find(t=>t.status==="review"&&t.run&&t.run.state==="done"&&!t.run.reviewed)||null);
   const blast=!a.manager&&a.held&&!blastSeen(a.held)?a.held:null,cl=a.src==="cloud"?(a.cloud||{}):null;
-  const state=a.status==="offline"?"off":a.manager?(busy?"work":"ready"):cl?(cl.state==="failed"?"ask":cl.state==="starting"||Date.now()-(cl.at||0)<45*60000?"work":"sleep"):(k.live||run?"work":ask||blast?"ask":"sleep");
+  const state=a.status==="offline"?"off":a.manager?(busy?"work":ask?"ask":"ready"):cl?(cl.state==="failed"?"ask":cl.state==="starting"||Date.now()-(cl.at||0)<45*60000?"work":"sleep"):(k.live||run?"work":ask||blast?"ask":"sleep");
   const lvl=open===0?["Free",0]:open<=2?["Light load",.3]:open<=5?["Busy",.65]:["Swamped",1];
   return{open,run,blast,live:k.live,scan:k.scan,total:k.total,state,lvl,ask,cur:ts.find(t=>t.run&&t.run.state==="running")}}
 const isMgrLook=a=>a.manager||a.src==="cloud";
@@ -540,7 +540,7 @@ function bubble(t){const r=t.run,id=esc(t.id);
     <ul>${(r.denials||[]).map(d=>`<li><code>${esc(d.tool)}</code>${d.what?" "+esc(d.what):""}</li>`).join("")}</ul>
     <div class="bb"><button type="button" class="pri" data-allow="${id}">Accept</button><button type="button" data-deny="${id}">Decline</button></div></div>`;
   return `<div class="bub rev" data-bt="${id}"><b>Ready for your review</b><p>${esc(t.title)}</p>${r.result?`<p class="res">${esc(r.result.slice(0,220))}${r.result.length>220?"…":""}</p>`:""}
-    <div class="bb">${(agent(t.agentId)||{}).selfRepo?`<button type="button" class="pri" data-publish="${id}">Accept</button>`:`<button type="button" class="pri" data-approve="${id}">Accept</button>`}<button type="button" data-decline="${id}">Decline</button></div></div>`}
+    <div class="bb">${(agent(t.agentId)||{}).selfRepo||t.publishApp?`<button type="button" class="pri" data-publish="${id}">Accept</button>`:`<button type="button" class="pri" data-approve="${id}">Accept</button>`}<button type="button" data-decline="${id}">Decline</button></div></div>`}
 function sessList(a){return `<ul class="sl">${a.sess.slice(0,3).map(x=>`<li><button type="button" class="slb${x.active?" on":""}" data-sc="${esc(x.id)}" title="Continue this session${x.pct!=null?" · "+x.pct+"% of context":""}">${esc(x.title)}</button>${x.edits&&floorFiles[x.id]?`<button type="button" class="rpb" data-rp="${esc(x.id)}" title="Replay Theater: step through the last turn's edits">▶ ${x.edits}</button>`:""}</li>`).join("")}</ul>`}
 function crewLine(a,L){return L.live?`${L.live} Claude session${L.live>1?"s":""} working`:L.total?`${L.total} Claude session${L.total>1?"s":""} so far`:"No Claude sessions yet"}
 const SLBL={work:"Working",sleep:"Napping",off:"Offline",ready:"Ready",ask:"Needs you"};
@@ -772,12 +772,12 @@ Rules: call get_board first. Use the tools to make changes; never claim a change
 async function send(text){
   if(busy||!text.trim())return;
   if(dk&&dk.childProcess){say("user",text.trim());busy=true;liveText="";renderChat();renderPods();$("#csend").disabled=true;
-    let sid="";try{sid=localStorage.getItem("hq-mgr-sid")||""}catch(e){}
+    let sid="";try{if(localStorage.getItem("hq-mgr-v")!==MGR_V){localStorage.removeItem("hq-mgr-sid");localStorage.setItem("hq-mgr-v",MGR_V)}sid=localStorage.getItem("hq-mgr-sid")||""}catch(e){}
     const hist=sid?null:[...chat].filter(m=>m.role==="user"||m.role==="fm").sort((a,b)=>a.at-b.at).slice(-9,-1).map(m=>({role:m.role,content:m.text}));
     let r=await sendLocal(text.trim(),hist);if(r.retry)r=await sendLocal(text.trim(),hist);
     busy=false;liveText="";
     if(r.err)say("fm","I couldn't start Claude Code on your PC: "+r.err);
-    else{if(r.text||!r.delegates.length)say("fm",r.text||"Done.");for(const j of r.delegates)delegate(j)}
+    else{if(r.text||!(r.delegates.length||r.actions.length))say("fm",r.text||"Done.");for(const j of r.delegates)delegate(j);for(const j of r.actions)await doAction(j)}
     $("#csend").disabled=false;render();return}
   const s=await window.claude?.use?.("sample").catch(()=>null);
   say("user",text.trim());
@@ -1095,6 +1095,22 @@ function cleanOld(){if(mode!=="db")return;for(const a of agents.filter(a=>a.src=
   for(const t of tasks.filter(t=>t.src==="claude"&&/^cc-/.test(t.id))){tasks=tasks.filter(x=>x.id!==t.id);del("tasks",t.id)}
   for(const t of tasks)if(OLD_CREWS.includes(t.agentId)){t.agentId=null;put("tasks",t)}}
 
+/* head agent controls: ACTION lines the app carries out */
+const findTask=v=>{if(!v)return null;v=String(v);const l=v.toLowerCase();return tasks.find(t=>t.id===v)||tasks.find(t=>t.status!=="done"&&t.title.toLowerCase()===l)||tasks.find(t=>t.status!=="done"&&t.title.toLowerCase().includes(l))||null};
+async function doAction(j){const d=String(j.do||"").toLowerCase();
+  try{
+    if(d==="fire"){const a=findAgent(j.agent);if(!a||a.manager)throw new Error("no agent called "+j.agent);await fire(a);return}
+    if(d==="message"){const a=findAgent(j.agent);if(!a||a.src!=="cloud")throw new Error("no cloud agent called "+j.agent);await cloudSend(a,String(j.text||"").slice(0,4000));say("act",`Floor manager messaged "${a.name}": ${String(j.text||"").slice(0,140)}`);return}
+    if(d==="accept"||d==="decline"){const t=findTask(j.task);if(!t)throw new Error("no open task called "+j.task);
+      if(t.run&&t.run.state==="needs_auth"){if(d==="decline"){t.run={...t.run,state:"denied"};move(t,{status:"queued"})}else{const tools=[...new Set((t.run.denials||[]).map(x=>x.tool))];await runTask(t,{resume:t.run.sid,allow:tools,message:"The person approved these tools: "+tools.join(", ")+". Continue and finish the task."})}}
+      else{t.run={...(t.run||{}),reviewed:true,declined:d==="decline"};move(t,{status:"done"})}
+      say("act",`Floor manager ${d==="accept"?"accepted":"declined"} "${t.title}"`);return}
+    if(d==="task_done"){const t=findTask(j.task);if(!t)throw new Error("no open task called "+j.task);move(t,{status:"done"});say("act",`Floor manager closed "${t.title}"`);return}
+    if(d==="publish_app"){const t={id:uid(),created:Date.now(),updated:Date.now(),title:"Publish the floor manager's change to this app",detail:String(j.summary||"").slice(0,1500),status:"review",priority:"normal",agentId:"manager",by:"manager",publishApp:true,run:{state:"done",result:String(j.summary||"The floor manager edited command-center/index.html in ~/Main-Repo.").slice(0,1500)}};
+      tasks.push(t);put("tasks",t);say("act","Floor manager changed the app and asked you to publish it");render();return}
+    throw new Error("unknown action "+d)
+  }catch(e){say("act",`Couldn't do the floor manager's ${d||"action"}: ${e.message}`)}}
+function activity(){const since=Date.now()-6*36e5;return chat.filter(m=>m.role==="act"&&m.at>since).slice(-20).map(m=>`- ${rel(m.at)}: ${m.text.slice(0,200)}`).join("\n")||"- nothing yet"}
 /* head agent: the floor manager is a Claude Code session on this PC */
 const MGR_SYS=`You are the head agent of the person's Agent Command Center, a desktop app on their PC. You ARE a Claude Code session running on their PC, started by the app, with the access level they chose. The person talks to you through the app's chat box. Each message starts with a snapshot of the floor: the desks (crews), each one a folder where Claude Code sessions run, what they are doing, and the open tasks.
 How to work:
@@ -1103,10 +1119,21 @@ How to work:
 DELEGATE {"folder":"<absolute folder or ~/path>","title":"<verb + outcome, under 80 characters>","prompt":"<complete, self-contained Claude Code prompt: goal, steps or acceptance criteria, files, and what to report back>"}
 - The app starts a Claude Code CLOUD session (claude --cloud) for every DELEGATE line and shows it as its own desk on the floor. The cloud agent clones the GitHub repository of "folder" from GitHub, so folder must be a local checkout of a GitHub repo, and local commits must be pushed first. Use ~/Main-Repo unless the work belongs to another repo you know about. Tell the cloud agent to commit and push its work to a branch and open a pull request when done. Split big work into parallel DELEGATE lines, but don't start agents for no reason.
 - Changes to the command center app itself also go to ~/Main-Repo (its code is command-center/index.html there).
-- Never claim work happened unless you did it or delegated it. Reply in short plain sentences, no headings. Don't explain the DELEGATE format to the person; the app hides those lines and shows them as tasks.`;
+- You can also run the app itself. Write one line per action, on its own line, exactly like these (agent = its name as shown on the floor, task = its title):
+ACTION {"do":"fire","agent":"<agent>"}   stops that agent's work and removes its desk
+ACTION {"do":"message","agent":"<cloud agent>","text":"<message>"}   sends a follow-up to a cloud agent
+ACTION {"do":"accept","task":"<task>"}  or  ACTION {"do":"decline","task":"<task>"}   answers a review or permission request, only when the person tells you to
+ACTION {"do":"task_done","task":"<task>"}   closes a task
+ACTION {"do":"publish_app","summary":"<what you changed>"}   after you edit the app's code yourself: the person gets an Accept/Decline pop-up to publish it
+- The app's own code is ~/Main-Repo/command-center/index.html (one HTML file; keep the claude-artifacts-manifest tag). You may edit it directly, check the script still parses, commit, then send publish_app. On your first message, run git pull in ~/Main-Repo and read ~/Main-Repo/command-center/FLOOR_MANAGER.md: it explains how the app works and lists every change made to it.
+- Each message gives you a snapshot of the floor, the open tasks and the recent activity in the app (what started, finished, was accepted, declined or fired, and where). Use it to know where changes are being made.
+- Never claim work happened unless you did it, delegated it, or sent the ACTION. Reply in short plain sentences, no headings. Don't explain the DELEGATE or ACTION formats to the person; the app hides those lines and carries them out.`;
 function floorSnap(){const ws=workers();
-  return "[Floor right now]\n"+(ws.length?ws.map(a=>{const L=load(a);return `- ${a.name} (folder: ${a.cwd||"none"}): ${L.live?L.live+" session(s) working"+(a.op?", "+a.op+(a.opd?" "+a.opd.slice(0,80):""):""):"idle"}; ${L.open} open task(s)${L.ask?"; needs the person's review":""}`}).join("\n"):"- No desks yet.")
-  +"\n[Open tasks]\n"+(tasks.filter(t=>t.status!=="done").slice(-15).map(t=>`- ${t.title} [${t.status}${t.run?", "+t.run.state:""}]${t.agentId&&agent(t.agentId)?" at "+agent(t.agentId).name:""}`).join("\n")||"- none")}
+  return "[Floor right now]\n"+(ws.length?ws.map(a=>{const L=load(a),c=a.cloud||{},ts=tasks.filter(t=>t.agentId===a.id&&t.status!=="done");
+    return a.src==="cloud"?`- ${a.name} (cloud agent, ${c.state||"?"}${c.url?", "+c.url:""}, repo ${c.repo||"?"}, started ${rel(a.created||Date.now())}): ${ts.length} open task(s)${L.state==="ask"?"; waiting on the person":""}`
+      :`- ${a.name}: ${SLBL[L.state]||L.state}; ${ts.length} open task(s)`}).join("\n"):"- No agents besides you.")
+  +"\n[Open tasks]\n"+(tasks.filter(t=>t.status!=="done").slice(-15).map(t=>`- "${t.title}" [${t.status}${t.run?", "+t.run.state:""}]${t.agentId&&agent(t.agentId)?" at "+agent(t.agentId).name:""}${t.status==="review"||(t.run&&t.run.state==="needs_auth")?" (awaiting accept/decline)":""}`).join("\n")||"- none")
+  +"\n[Recent activity in the app]\n"+activity()}
 function delegate(j){const o=mOpts();let folder=String(j.folder||"").trim()||o.cwd;
   const t={id:uid(),created:Date.now(),updated:Date.now(),title:String(j.title||j.prompt||"Task").slice(0,140),prompt:String(j.prompt||j.title||"").slice(0,8000),priority:"normal",status:"queued",agentId:null,groupId:null,by:"manager",runCwd:folder,runMode:o.mode};
   t.detail=t.prompt.slice(0,2000);t.pendingRun=true;
@@ -1121,7 +1148,7 @@ function sendLocal(text,hist){
     const args=["-p",...(sid?["--resume",sid]:[]),"--permission-mode",o.mode,"--output-format","stream-json","--verbose"];
     let p;try{p=dk.childProcess.spawn("claude",args,{cwd,shell:true})}catch(e){return res({err:e.message})}
     mgrProc=p;let buf="",full="",result="",nsid="",errTxt="",isErr=false;
-    const show=()=>{liveText=full.split("\n").filter(l=>!/^\s*DELEGATE\s*\{/.test(l)).join("\n");const l=$("#live");if(l)l.textContent=liveText;$("#chat").scrollTop=$("#chat").scrollHeight};
+    const show=()=>{liveText=full.split("\n").filter(l=>!/^\s*(DELEGATE|ACTION)\s*\{/.test(l)).join("\n");const l=$("#live");if(l)l.textContent=liveText;$("#chat").scrollTop=$("#chat").scrollHeight};
     p.stdout.on("data",ch=>{buf+=ch;let i;while((i=buf.indexOf("\n"))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line)continue;
       try{const m=JSON.parse(line);if(m.session_id)nsid=m.session_id;
         if(m.type==="assistant"&&m.message&&Array.isArray(m.message.content))for(const c of m.message.content){
@@ -1135,12 +1162,12 @@ function sendLocal(text,hist){
       const textAll=(full||result);
       if(code!==0&&!textAll){if(sid){try{localStorage.removeItem("hq-mgr-sid")}catch(e){}return res({retry:true})}
         return res({err:(errTxt.replace(/\s+/g," ").trim().slice(0,400)||"Claude Code exited with code "+code)+(/not recognized|not found|ENOENT/i.test(errTxt)?" Check that the claude command works in a terminal.":"")})}
-      const dl=[],keep=[];for(const l of (full||result).split("\n")){const m=/^\s*DELEGATE\s*(\{.*\})\s*$/.exec(l);if(m){try{dl.push(JSON.parse(m[1]))}catch(e){keep.push(l)}}else keep.push(l)}
+      const dl=[],acts=[],keep=[];for(const l of (full||result).split("\n")){const m=/^\s*(DELEGATE|ACTION)\s*(\{.*\})\s*$/.exec(l);if(m){try{(m[1]==="ACTION"?acts:dl).push(JSON.parse(m[2]))}catch(e){keep.push(l)}}else keep.push(l)}
       if(!full&&result===""&&isErr)keep.push("Claude Code reported an error.");
-      res({text:keep.join("\n").trim(),delegates:dl})});
+      res({text:keep.join("\n").trim(),delegates:dl,actions:acts})});
     p.stdin.write(input).then(()=>p.stdin.end()).catch(()=>{});
   })}
-let mgrProc=null,mgrOp="",mgrCtx=null;
+let mgrProc=null,mgrOp="",mgrCtx=null;const MGR_V="3";
 
 /* plugin browser: Claude Code plugins on this PC */
 let plData=null,plBusy={};const plMsg={};
