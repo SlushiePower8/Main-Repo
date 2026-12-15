@@ -192,13 +192,13 @@ footer{color:var(--dim);font-size:13px;padding:0 20px 32px;max-width:1240px;marg
 <body>
 <header><div class="wrap">
   <div class="hd"><h1>Operations floor</h1><p class="sub">Talk to your floor manager, watch every desk, and organize the work. Drag a task onto a desk to assign it.</p></div>
-  <div class="acts"><button id="inst" hidden>Install as app</button><button id="runAll" hidden>Start all agents</button><button id="addAgent">Add agent</button><button class="pri" id="addTask">New task</button></div>
+  <div class="acts"><button id="inst" hidden>Install as app</button><button id="runAll" hidden>Start all agents</button><button id="addAgent">New crew</button><button class="pri" id="addTask">New task</button></div>
 </div>
 <div class="wrap stats" id="stats"></div>
 </header>
 
 <section class="floor"><div class="wrap">
-  <h2>The floor</h2><p class="hint">Click a desk to edit the agent. Its screen glows with what it's doing.</p>
+  <h2>The floor</h2><p class="hint">Each desk is a crew: one goal, worked on by its own set of Claude sessions. The lights in front of a desk are its sessions, lit while they run.</p>
   <div id="pods"></div>
 </div></section>
 
@@ -268,7 +268,7 @@ footer{color:var(--dim);font-size:13px;padding:0 20px 32px;max-width:1240px;marg
 
 <section class="board"><div class="wrap">
   <div class="bh"><h2>Organize</h2>
-    <div class="tabs" role="group" aria-label="Group tasks by"><button data-v="status" aria-pressed="true">By status</button><button data-v="group" aria-pressed="false">By workstream</button><button data-v="agent" aria-pressed="false">By agent</button></div>
+    <div class="tabs" role="group" aria-label="Group tasks by"><button data-v="status" aria-pressed="true">By status</button><button data-v="group" aria-pressed="false">By workstream</button><button data-v="agent" aria-pressed="false">By crew</button></div>
     <input id="q" type="search" placeholder="Search tasks" aria-label="Search tasks">
     <select id="fa" aria-label="Filter by agent"></select>
     <button id="addGroup">New workstream</button>
@@ -285,7 +285,7 @@ footer{color:var(--dim);font-size:13px;padding:0 20px 32px;max-width:1240px;marg
     <label>Status<select id="tSt"></select></label>
     <label>Priority<select id="tPr"><option value="high">High</option><option value="normal" selected>Normal</option><option value="low">Low</option></select></label>
   </div>
-  <div class="row2"><label>Assigned agent<select id="tAg"></select></label><label>Workstream<select id="tGr"></select></label></div>
+  <div class="row2"><label>Crew<select id="tAg"></select></label><label>Workstream<select id="tGr"></select></label></div>
   <div class="runbox" id="runBox" hidden>
     <h4>Run with Claude Code</h4>
     <p id="runNote">Starts a real Claude Code session on your PC for this task.</p>
@@ -308,14 +308,14 @@ footer{color:var(--dim);font-size:13px;padding:0 20px 32px;max-width:1240px;marg
 </form></dialog>
 
 <dialog id="dA"><form method="dialog" id="fA">
-  <h3 id="aH">New agent</h3>
+  <h3 id="aH">New crew</h3>
   <label>Name<input id="aName" required maxlength="40"></label>
-  <label>Role<input id="aRole" maxlength="80" placeholder="What this agent handles"></label>
+  <label>Goal<input id="aRole" maxlength="80" placeholder="What this crew is working toward"></label>
   <div class="row2">
     <label>Status<select id="aSt"><option value="online">Online</option><option value="busy">Busy</option><option value="idle">Idle</option><option value="offline">Offline</option></select></label>
     <label>Desk light<select id="aCol"></select></label>
   </div>
-  <p class="ask" id="aAsk" hidden>Remove this agent? Their tasks become unassigned. Press Remove again to confirm.</p>
+  <p class="ask" id="aAsk" hidden>Remove this crew? Its tasks become unassigned. Press Remove again to confirm.</p>
   <div class="dbtn"><button type="button" class="del" id="aDel">Remove</button><button type="button" id="aX">Cancel</button><button class="pri">Save</button></div>
 </form></dialog>
 
@@ -344,6 +344,8 @@ const mgr=()=>agents.find(a=>a.manager);
 const workers=()=>agents.filter(a=>!a.manager);
 
 /* render */
+function seats(a,c,on){const k=crewCount(a),n=Math.min(Math.max(k.live,Math.min(k.total,6)),6);let g="";
+  for(let i=0;i<n;i++){const x=140+((i%3)-1)*13,y=72+Math.floor(i/3)*12,live=i<k.live&&on;g+=`<circle cx="${x+16}" cy="${y}" r="4.5" fill="${live?c:"var(--off)"}" opacity="${live?1:.6}"${live?' class="screen"':""}/>`}return g}
 function desk(a){
   const t=tasks.find(t=>t.agentId===a.id&&t.status==="running");
   const c=a.manager?"#ff6e4d":(LIGHTS[a.color]||LIGHTS.ice), on=a.status!=="offline";
@@ -364,20 +366,23 @@ function desk(a){
   <circle cx="150" cy="40" r="15" fill="${on?c:"var(--off)"}" opacity=".95"/>
   <circle cx="150" cy="40" r="21" fill="none" stroke="${on?c:"var(--off)"}" opacity=".35"/>
   <text x="150" y="45" text-anchor="middle" font-family="Chakra Petch" font-weight="700" font-size="13" fill="#04131a">${ini}</text>
+  ${a.manager?"":seats(a,c,on)}
   </svg>`;
 }
+function crewCount(a){const ts=tasks.filter(t=>t.agentId===a.id);return{live:ts.filter(t=>(t.run&&t.run.state==="running")||(t.src==="claude"&&t.status==="running")).length,total:ts.filter(t=>t.run||t.src==="claude").length}}
+function crewLine(a){const c=crewCount(a);return c.live?`${c.live} Claude session${c.live>1?"s":""} working`:c.total?`${c.total} Claude session${c.total>1?"s":""} so far`:"No Claude sessions yet"}
 function renderPods(){
   const list=[...agents].sort((a,b)=>(b.manager?1:0)-(a.manager?1:0));
   $("#pods").innerHTML=list.map(a=>{
     const run=tasks.filter(t=>t.agentId===a.id&&t.status==="running");
     const open=tasks.filter(t=>t.agentId===a.id&&t.status!=="done").length;
     const now=a.manager?`<em>Delegated</em>${tasks.filter(t=>t.by==="manager"&&t.status!=="done").length} open tasks · press to talk`
-      :`<em>${run.length?"Working on":"Open tasks: "+open}</em>${run.length?esc(run[0].title)+(run.length>1?` <span class="role">+${run.length-1} more</span>`:""):"No task running"}`;
+      :`<em>${crewLine(a)}</em>${run.length?esc(run[0].title)+(run.length>1?` <span class="role">+${run.length-1} more</span>`:""):open?open+" open task"+(open>1?"s":""):"Nothing open"}`;
     return `<div class="pod${a.manager?" mgr":""}${a.status==="offline"?" off":a.status==="idle"&&!run.length?" idle":""}" tabindex="0" role="button" data-a="${esc(a.id)}" style="--c:${a.manager?"var(--hot)":LIGHTS[a.color]||LIGHTS.ice}">
     <span class="chip s-${esc(a.status)}">${SNAME[a.status]||"Online"}</span>${desk(a)}
     <h3>${esc(a.name)}</h3>${a.src==="claude"?'<span class="syn">Real Claude session</span>':""}<div class="role">${esc(a.role||"General agent")}</div>
     <div class="now">${now}</div></div>`}).join("")
-  +`<button class="pod addpod" id="addPod">+ Add a desk</button>`;
+  +`<button class="pod addpod" id="addPod">+ New crew</button>`;
 }
 function lanes(){
   if(view==="group")return[...groups.map(g=>({k:g.id,l:g.name,c:"var(--acc)",f:"groupId",g})),{k:"",l:"No workstream",c:"var(--off)",f:"groupId"}];
@@ -419,7 +424,7 @@ function renderStats(){
   const n=s=>tasks.filter(t=>t.status===s).length;
   const act=agents.filter(a=>a.status!=="offline").length;
   const hi=tasks.filter(t=>t.priority==="high"&&t.status!=="done").length;
-  $("#stats").innerHTML=`<div class="stat"><b>${act}/${agents.length}</b><span>Agents on the floor</span></div>
+  $("#stats").innerHTML=`<div class="stat"><b>${act}/${agents.length}</b><span>Crews on the floor</span></div>
   <div class="stat run"><b>${n("running")}</b><span>Running</span></div><div class="stat"><b>${n("queued")}</b><span>Queued</span></div>
   <div class="stat rev"><b>${n("review")}</b><span>Need your review</span></div><div class="stat ok"><b>${n("done")}</b><span>Done</span></div>
   <div class="stat hot"><b>${hi}</b><span>High priority open</span></div>
@@ -427,7 +432,7 @@ function renderStats(){
 }
 function renderFilter(){
   const v=$("#fa").value;
-  $("#fa").innerHTML=`<option value="">All agents</option><option value="none">Unassigned</option>`+agents.map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("");
+  $("#fa").innerHTML=`<option value="">All crews</option><option value="none">Unassigned</option>`+agents.map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("");
   $("#fa").value=[...$("#fa").options].some(o=>o.value===v)?v:"";
 }
 function renderChat(){
@@ -479,7 +484,7 @@ document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{view=b.datas
 
 /* agent dialog */
 function openAgent(a){
-  editA=a||null;$("#aH").textContent=a?"Edit agent":"New agent";$("#aDel").hidden=!a||!!a.manager;$("#aAsk").hidden=true;
+  editA=a||null;$("#aH").textContent=a?"Edit crew":"New crew";$("#aDel").hidden=!a||!!a.manager;$("#aAsk").hidden=true;
   $("#aName").value=a?a.name:"";$("#aRole").value=a?a.role||"":"";$("#aSt").value=a?a.status:"online";
   $("#aCol").value=a?a.color||"ice":Object.keys(LIGHTS)[agents.length%6];$("#dA").showModal();$("#aName").focus();
 }
@@ -554,6 +559,11 @@ const tools=[
       if(i.agent){if(i.agent==="none")ch.agentId=null;else{const a=findAgent(i.agent);if(!a)throw new Error("No agent called "+i.agent);ch.agentId=a.id}}
       if(i.workstream){if(i.workstream==="none")ch.groupId=null;else{const g=findGroup(i.workstream);if(!g)throw new Error("No workstream called "+i.workstream);ch.groupId=g.id}}
       move(t,ch);say("act",`Updated "${t.title}"`);return{ok:true}}},
+  {name:"create_crew",description:"Create a crew: one desk on the floor for one goal. Each task you give it runs as its own Claude session, so a crew is a set of Claude sessions working toward that goal.",
+    inputSchema:S({name:{type:"string",description:"short, ends in 'crew', e.g. 'Launch plan crew'"},goal:{type:"string"}},["name","goal"]),
+    execute:i=>{const ex=findAgent(i.name);if(ex)return{ok:true,id:ex.id};const keys=Object.keys(LIGHTS);
+      const a={id:uid(),name:String(i.name).slice(0,40),role:String(i.goal||"").slice(0,80),status:"online",color:keys[agents.length%keys.length],created:Date.now(),updated:Date.now()};
+      agents.push(a);put("agents",a);render();say("act",`New crew "${a.name}"`);return{ok:true,id:a.id}}},
   {name:"create_workstream",description:"Create a workstream (a project or area) to group tasks.",inputSchema:S({name:{type:"string"}},["name"]),
     execute:i=>{const ex=findGroup(i.name);if(ex)return{ok:true,id:ex.id};const g={id:uid(),name:String(i.name).slice(0,40),created:Date.now(),updated:Date.now()};groups.push(g);put("groups",g);render();say("act",`New workstream "${g.name}"`);return{ok:true,id:g.id}}},
   {name:"set_agent_status",description:"Set an agent's status.",inputSchema:S({agent:{type:"string"},status:{type:"string",enum:["online","busy","idle","offline"]}},["agent","status"]),
@@ -576,8 +586,8 @@ function addRunTool(){if(tools.some(t=>t.name==="run_task"))return;
    {name:"list_library",description:"List the person's saved prompts, slash commands and subagents.",inputSchema:S({}),execute:()=>({prompts:prompts.map(p=>({name:p.name,text:p.text.slice(0,300)})),commands:cmds.map(c=>"/"+c.name),subagents:subs.map(a=>a.name)})});
   SYSX="\nYou are running inside the installed desktop app, so run_task can start real Claude Code sessions on the person's PC. create_task already sends prompts to Claude Code when 'Run every request' is on, so use run_task only to re-run an existing task. You can also launch_session for one-off work, list_sessions, continue_session to follow up in an existing session, and list_library for their saved prompts, slash commands and subagents. Default to mode 'plan' unless they asked for changes to files. Tell them which folder it runs in.";}
 let SYSX="\nThis view can't start Claude Code itself. Tasks you create with a prompt are queued and start automatically on the person's PC as soon as the command center is open in the installed desktop app. Say so briefly.";
-const SYS=`You are the floor manager of an operations floor of AI agents, shown on the person's command-center page. The person talks to you directly. Your job: turn everything they ask for into actionable Claude Code prompts, delegate each to the best-suited agent by role and current load, group related tasks into workstreams, move tasks along when told, and report who is doing what.
-Rules: call get_board first. Use the tools to make changes; never claim a change you did not make with a tool. Prefer existing agents and workstreams; don't create duplicates. Every request for work, however vague, becomes one or more create_task calls, each with a short title (a verb and an outcome, under 80 characters) and a full prompt: a self-contained instruction Claude Code can act on without asking, with the goal, steps or acceptance criteria, the files or folder if known, and what to report back. Split big requests into parallel prompts. Only questions about status are answered without creating tasks. Don't overload one agent when others are idle. Never delete anything. Reply in short plain sentences, no markdown headings, and end by summarizing what you changed.`;
+const SYS=`You are the floor manager of an operations floor of AI agents, shown on the person's command-center page. The person talks to you directly. Your job: turn everything they ask for into actionable Claude Code prompts, give each goal its own crew (a desk that represents the set of Claude sessions working on it), group related tasks into workstreams, move tasks along when told, and report who is doing what.
+Rules: call get_board first. Use the tools to make changes; never claim a change you did not make with a tool. Use an existing crew when the request continues its goal; otherwise create_crew first, then put every prompt for that goal on that crew. Each task is one Claude session, so split work into parallel prompts on the same crew. Don't create duplicates. Every request for work, however vague, becomes one or more create_task calls, each with a short title (a verb and an outcome, under 80 characters) and a full prompt: a self-contained instruction Claude Code can act on without asking, with the goal, steps or acceptance criteria, the files or folder if known, and what to report back. Split big requests into parallel prompts. Only questions about status are answered without creating tasks. Never delete anything. Reply in short plain sentences, no markdown headings, and end by summarizing what you changed.`;
 async function send(text){
   if(busy||!text.trim())return;const s=await window.claude?.use?.("sample").catch(()=>null);
   say("user",text.trim());
@@ -693,13 +703,13 @@ function renderSessions(){
 }
 function syncSessions(){
   let ag=agent("cc-pc");
-  if(!ag){ag={id:"cc-pc",name:"Claude Code (this PC)",role:"Your local Claude Code sessions, synced",status:"online",color:"steel",src:"claude",created:5,updated:Date.now()};agents.push(ag);put("agents",ag)}
+  if(!ag){ag={id:"cc-pc",name:"Local sessions crew",role:"Every other Claude Code session on this PC",status:"online",color:"steel",src:"claude",created:5,updated:Date.now()};agents.push(ag);put("agents",ag)}
   const busyNow=sessions.some(x=>Date.now()-x.mtime<10*60000);const want=busyNow?"busy":"online";if(ag.status!==want){ag.status=want;ag.updated=Date.now();put("agents",ag)}
   for(const x of sessions.slice(0,25)){const id="cc-"+x.id,live=Date.now()-x.mtime<10*60000,ex=tasks.find(t=>t.id===id);
     const status=live?"running":(ex&&ex.status!=="running"?ex.status:"done");
     const detail=`Claude Code session on this PC${x.cwd?" in "+x.cwd:""}. ${x.n} messages, last active ${new Date(x.mtime).toLocaleString()}.${x.last?"\n\nLast reply: "+x.last:""}`;
     if(ex&&ex.title===x.title&&ex.status===status&&ex.detail===detail)continue;
-    const t={...(ex||{id,created:x.mtime,priority:"normal",groupId:null}),title:x.title,detail,status,agentId:"cc-pc",src:"claude",session:x.id,updated:x.mtime};
+    const t={...(ex||{id,created:x.mtime,priority:"normal",groupId:null}),title:x.title,detail,status,agentId:(ex&&ex.agentId&&agent(ex.agentId))?ex.agentId:"cc-pc",src:"claude",session:x.id,updated:x.mtime};
     if(ex)tasks=tasks.map(y=>y.id===id?t:y);else tasks.push(t);put("tasks",t)}
   render();
 }
