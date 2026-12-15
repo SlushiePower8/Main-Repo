@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Agent command center</title>
-<meta name="claude:search" content="A futuristic office floor where each AI agent sits at a glowing desk, with a floor manager you chat with who turns every request into a Claude Code prompt and assigns it across the team. An Active work list shows what each agent is running, and an Organize board groups tasks by status, workstream or agent with drag and drop. In the installed desktop app a task can start a real Claude Code session on the computer, and the floor manager accepts voice input. The desktop app also lists and continues local Claude Code sessions, launches new ones with saved prompts, slash commands and subagents, and can start every agent on its tasks at once. Like a sci-fi mission control or operations room for a team of agents.">
+<meta name="claude:search" content="A futuristic office floor where each AI agent sits at a glowing desk, with a floor manager you chat with who turns every request into a Claude Code prompt and assigns it across the team. An Active work list shows what each agent is running, and an Organize board groups tasks by status, workstream or agent with drag and drop. In the installed desktop app a task can start a real Claude Code session on the computer, and the floor manager accepts voice input. The desktop app gets full access to Claude Code on the computer. Like a sci-fi mission control or operations room for a team of agents.">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions":["full-access","notifications"]}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -173,10 +173,10 @@ header{background:linear-gradient(180deg,color-mix(in srgb,var(--acc) 9%,var(--p
 .row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 @media(max-width:600px){.row3{grid-template-columns:minmax(0,1fr)}}
 #runs{display:grid;gap:8px;margin-top:12px}
-.run{border:1px solid var(--line);border-radius:10px;background:var(--bg)}
-.run summary{cursor:pointer;padding:8px 12px;min-height:44px;display:flex;align-items:center;gap:8px;font-size:14px}
-.run summary b{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.run pre{margin:0 10px 10px}
+#runs .run{border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+#runs .run summary{cursor:pointer;padding:8px 12px;min-height:44px;display:flex;align-items:center;gap:8px;font-size:14px}
+#runs .run summary b{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#runs .run pre{margin:0 10px 10px}
 .lib .tabs{margin-bottom:10px;align-self:flex-start}
 #libList{display:grid;gap:6px;overflow-y:auto;max-height:360px}
 .li{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--bg)}
@@ -191,8 +191,8 @@ footer{color:var(--dim);font-size:13px;padding:0 20px 32px;max-width:1240px;marg
 </head>
 <body>
 <header><div class="wrap">
-  <div class="hd"><h1>Operations floor</h1><p class="sub">Talk to your floor manager, watch every desk, and organize the work. Drag a task onto a desk to assign it.</p></div>
-  <div class="acts"><button id="inst" hidden>Install as app</button><button id="runAll" hidden>Start all agents</button><button id="addAgent">New crew</button><button class="pri" id="addTask">New task</button></div>
+  <div class="hd"><h1>Operations floor</h1><p class="sub">Tell the floor manager what you need. Your crews of Claude sessions do the work.</p></div>
+  <div class="acts"><button id="inst" hidden>Install as app</button><button id="sAccess" class="pri" hidden>Allow full access to Claude</button><button id="addAgent">New crew</button><button class="pri" id="addTask">New task</button></div>
 </div>
 <div class="wrap stats" id="stats"></div>
 </header>
@@ -218,7 +218,7 @@ footer{color:var(--dim);font-size:13px;padding:0 20px 32px;max-width:1240px;marg
   </div>
 </div></section>
 
-<section class="con"><div class="wrap">
+<section class="con" hidden><div class="wrap">
   <div class="panel">
     <h2>Launch console</h2>
     <p class="hint" id="lHint">Start a new Claude Code session on your PC. Works in the installed desktop app.</p>
@@ -249,10 +249,10 @@ footer{color:var(--dim);font-size:13px;padding:0 20px 32px;max-width:1240px;marg
   <div class="dbtn"><button type="button" class="del" id="pDel">Delete</button><button type="button" id="pX">Cancel</button><button class="pri">Save</button></div>
 </form></dialog>
 
-<section class="sess"><div class="wrap"><div class="panel">
+<section class="sess" hidden><div class="wrap"><div class="panel">
   <div class="sh"><h2>Claude Code sessions</h2>
     <label id="sAutoL" hidden><input type="checkbox" id="sAuto" checked> Keep the board synced</label>
-    <button id="sAccess" hidden>Allow full access</button><button id="sScan" hidden>Refresh</button></div>
+    <button id="sScan" hidden>Refresh</button></div>
   <p class="hint" id="sHint">Every Claude Code session on your PC shows here when you open the command center in the installed desktop app.</p>
   <div id="slist"></div>
 </div></div></section>
@@ -268,10 +268,10 @@ footer{color:var(--dim);font-size:13px;padding:0 20px 32px;max-width:1240px;marg
 
 <section class="board"><div class="wrap">
   <div class="bh"><h2>Organize</h2>
-    <div class="tabs" role="group" aria-label="Group tasks by"><button data-v="status" aria-pressed="true">By status</button><button data-v="group" aria-pressed="false">By workstream</button><button data-v="agent" aria-pressed="false">By crew</button></div>
+    <div class="tabs" role="group" aria-label="Group tasks by"><button data-v="status" aria-pressed="true">By status</button><button data-v="agent" aria-pressed="false">By crew</button></div>
     <input id="q" type="search" placeholder="Search tasks" aria-label="Search tasks">
     <select id="fa" aria-label="Filter by agent"></select>
-    <button id="addGroup">New workstream</button>
+    
   </div>
   <div id="cols"></div>
 </div></section>
@@ -329,7 +329,7 @@ const PR={high:0,normal:1,low:2};
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let agents=[],tasks=[],groups=[],chat=[],db=null,mode="local",loaded=false,editT=null,editA=null,editG=null,view="status";
-try{view=localStorage.getItem("hq-view")||"status"}catch(e){}
+try{view=localStorage.getItem("hq-view")||"status"}catch(e){}if(view==="group")view="status";
 
 /* storage */
 const LS="hq-v1";
@@ -425,9 +425,8 @@ function renderStats(){
   const act=agents.filter(a=>a.status!=="offline").length;
   const hi=tasks.filter(t=>t.priority==="high"&&t.status!=="done").length;
   $("#stats").innerHTML=`<div class="stat"><b>${act}/${agents.length}</b><span>Crews on the floor</span></div>
-  <div class="stat run"><b>${n("running")}</b><span>Running</span></div><div class="stat"><b>${n("queued")}</b><span>Queued</span></div>
+  <div class="stat run"><b>${n("running")}</b><span>Running</span></div>
   <div class="stat rev"><b>${n("review")}</b><span>Need your review</span></div><div class="stat ok"><b>${n("done")}</b><span>Done</span></div>
-  <div class="stat hot"><b>${hi}</b><span>High priority open</span></div>
   <div id="sync" class="${mode==="db"?"on":""}"><i></i>${mode==="db"?"Synced across your devices":"Saved in this browser only"}</div>`;
 }
 function renderFilter(){
@@ -478,7 +477,6 @@ $("#gX").onclick=()=>$("#dG").close();
 $("#gDel").onclick=()=>{if($("#gAsk").hidden){$("#gAsk").hidden=false;return}
   const id=editG.id;groups=groups.filter(x=>x.id!==id);del("groups",id);
   tasks.filter(t=>t.groupId===id).forEach(t=>{t.groupId=null;t.updated=Date.now();put("tasks",t)});$("#dG").close();render()};
-$("#addGroup").onclick=()=>openGroup();
 function saveView(){try{localStorage.setItem("hq-view",view)}catch(e){}}
 document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{view=b.dataset.v;saveView();renderBoard()});
 
@@ -603,7 +601,7 @@ async function send(text){
   $("#csend").disabled=false;render();
 }
 $("#cf").addEventListener("submit",e=>{e.preventDefault();const v=$("#cin").value;$("#cin").value="";send(v)});
-const SUG=["What is everyone working on?","Hand out the queued tasks","Organize the board into workstreams","What needs my review?"];
+const SUG=["What is everyone working on?","What needs my review?"];
 $("#sugs").innerHTML=SUG.map(s=>`<button type="button">${esc(s)}</button>`).join("");
 $("#sugs").addEventListener("click",e=>{const b=e.target.closest("button");if(b)send(b.textContent)});
 
@@ -746,7 +744,7 @@ async function startSessions(){
   try{$("#sAuto").checked=localStorage.getItem("hq-sauto")!=="0"}catch(e){}
   $("#sAutoL").hidden=false;$("#sScan").hidden=false;$("#lHint").textContent="Start a new Claude Code session on your PC. It shows its progress below and joins your sessions list when it finishes.";
   const st=await dk.permissions.state("full-access").catch(()=>"unavailable");
-  if(st==="granted"){scanSessions()}else{$("#sAccess").hidden=false;$("#sHint").textContent=st==="unavailable"?"Full access isn't available in this window yet. Try again in a moment, or reopen the app.":"Press Allow full access so the app can read and continue your Claude Code sessions."}
+  if(st==="granted"){scanSessions()}else{$("#sAccess").hidden=false;$("#sAccess").textContent="Allow full access to Claude";$("#sHint").textContent=st==="unavailable"?"Full access isn't available in this window yet. Try again in a moment, or reopen the app.":"Press Allow full access so the app can read and continue your Claude Code sessions."}
   setInterval(()=>{if(document.visibilityState==="visible")scanSessions()},120000);
 }
 
@@ -820,17 +818,6 @@ async function scanDefs(){
 }
 $("#lCwd").addEventListener("change",()=>{scanDefs().catch(()=>{})});
 
-/* start all agents: run every open assigned task through Claude Code, three at a time */
-const queue=[];
-function runnable(){return tasks.filter(t=>(t.status==="queued"||t.status==="running")&&t.agentId&&!(agent(t.agentId)||{}).manager&&t.src!=="claude"&&!procs[t.id]&&!(t.run&&t.run.state==="running")&&!queue.includes(t.id))}
-function pump(){while(queue.length&&Object.keys(procs).length<3){const id=queue.shift(),t=tasks.find(x=>x.id===id);if(!t)continue;
-  let cwd="~",mode="plan";try{cwd=localStorage.getItem("hq-cwd")||"~"}catch(e){}mode=$("#lMode").value;
-  runTask(t,{cwd,mode}).catch(e=>say("act",`Couldn't start "${t.title}": ${e.message}`))}
-  $("#runAll").textContent=queue.length?`Starting… ${queue.length} waiting`:"Start all agents"}
-$("#runAll").onclick=()=>{const list=runnable();if(!list.length){$("#runAll").textContent="No open tasks to run";setTimeout(()=>$("#runAll").textContent="Start all agents",2500);return}
-  list.sort((a,b)=>PR[a.priority]-PR[b.priority]).forEach(t=>queue.push(t.id));pump()};
-setInterval(()=>{if(queue.length)pump()},3000);
-
 /* voice input */
 let dict=null,dictBase="";
 (async()=>{try{dict=window.claude&&await window.claude.use("dictation")}catch(e){}if(!dict)return;
@@ -851,7 +838,7 @@ function drawIcon(){const c=document.createElement("canvas");c.width=c.height=25
   g.fillStyle="#ff6e4d";g.beginPath();g.arc(190,82,20,0,7);g.fill();return c.toDataURL("image/png")}
 (async()=>{try{
   const d=window.claude&&await window.claude.use("desktop");if(!d)return;
-  if(d.app&&d.app.dock){dk=d;$("#runAll").hidden=false;d.app.dock.setIcon(drawIcon()).catch(()=>{});addRunTool();startSessions();return}
+  if(d.app&&d.app.dock){dk=d;d.app.dock.setIcon(drawIcon()).catch(()=>{});addRunTool();startSessions();return}
   const b=$("#inst");
   const offer=s=>{if(s==="opened"||s==="cancelled")return;const open=s==="installed"&&d.install.open;
     if(open||s==="available"){b.hidden=false;b.textContent=open?"Open app":"Install as app";b.onclick=()=>d.install[open?"open":"request"]().then(offer,()=>{})}else b.hidden=true};
