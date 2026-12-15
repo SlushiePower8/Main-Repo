@@ -230,6 +230,14 @@ body{padding-bottom:150px}
 .wl i{display:block;height:100%;background:linear-gradient(90deg,var(--ok),var(--rev),var(--hot));background-size:340px 100%;border-radius:3px}
 .wlt{font-size:12px;color:var(--dim);margin-top:3px}
 .pod.mgr .now{min-height:0}
+.wx{margin-top:4px;font-size:12px;color:var(--dim);display:flex;gap:6px;align-items:center}.wx .ic{font-size:15px;color:var(--wxc,var(--ok))}.wx .bar{flex:1;max-width:90px;height:4px;border-radius:2px;background:var(--line);overflow:hidden}.wx .bar i{display:block;height:100%;background:var(--wxc,var(--ok))}
+.pod .sl li{display:flex;gap:6px;align-items:center}.pod .rpb{all:unset;cursor:pointer;font-size:11px;color:var(--acc);white-space:nowrap;border:1px solid var(--line);border-radius:6px;padding:0 5px}.pod .rpb:hover{border-color:var(--acc)}
+.bub.blast{--k2:var(--hot)}.bub.blast code{display:block;white-space:pre-wrap;word-break:break-all;margin-top:4px}
+dialog.wide{width:min(760px,calc(100vw - 24px))}
+.rpstrip{display:flex;flex-wrap:wrap;gap:4px}.rpstrip button{min-width:30px;padding:3px 6px;font-size:12px}.rpstrip button[aria-current="true"]{background:var(--acc);color:var(--bg);border-color:var(--acc)}
+.rpfile{font:600 14px "Chakra Petch",sans-serif;word-break:break-all}.rpfile small{font:400 12px Inter,sans-serif;color:var(--dim);margin-left:8px}
+.rpdiff{margin:0;max-height:46vh;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;font-size:12px;line-height:1.45;white-space:pre-wrap;word-break:break-word}
+.rpdiff .d{color:var(--hot);background:color-mix(in srgb,var(--hot) 10%,transparent);display:block}.rpdiff .a{color:var(--ok);background:color-mix(in srgb,var(--ok) 10%,transparent);display:block}.rpdiff .m{color:var(--dim);display:block}
 .pod .sl{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:3px}.pod .slb{all:unset;cursor:pointer;display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--ink)}
 .pod .slb:hover,.pod .slb:focus-visible{text-decoration:underline}.pod .slb.on::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--run);margin-right:6px;vertical-align:1px}
 .s-ask{color:var(--hot)}
@@ -339,13 +347,21 @@ footer{color:var(--dim);font-size:13px;padding:0 20px 32px;max-width:1240px;marg
   <div id="slist"></div>
 </div></div></section>
 
+<dialog id="dR" class="wide"><form method="dialog">
+  <h3>Replay Theater</h3>
+  <p class="hint" id="rpMeta" style="margin:0;color:var(--dim);font-size:13px"></p>
+  <div class="rpstrip" id="rpStrip"></div>
+  <div class="rpfile" id="rpFile"></div>
+  <pre class="rpdiff" id="rpDiff"></pre>
+  <div class="dbtn"><button type="button" id="rpPrev">Prev</button><button type="button" id="rpNext">Next</button><button class="pri">Close</button></div>
+</form></dialog>
 <dialog id="dS"><form method="dialog" id="fS">
   <h3 id="sH">Continue session</h3>
   <p class="hint" id="sMeta" style="margin:0;color:var(--dim);font-size:13px"></p>
   <label>Message to Claude<textarea id="sMsg" rows="3" maxlength="4000" placeholder="What should Claude do next in this session?"></textarea></label>
   <label>Claude may<select id="sMode"><option value="bypassPermissions">Full access</option><option value="acceptEdits">Edit files in that folder</option><option value="plan">Read and plan only</option></select></label>
   <pre class="runout" id="sOut" hidden></pre>
-  <div class="dbtn"><button type="button" id="sTerm">Open in terminal</button><button type="button" id="sX">Close</button><button type="button" id="sStop" hidden>Stop</button><button class="pri" id="sGo">Send</button></div>
+  <div class="dbtn"><button type="button" id="sReplay" hidden>Replay edits</button><button type="button" id="sTerm">Open in terminal</button><button type="button" id="sX">Close</button><button type="button" id="sStop" hidden>Stop</button><button class="pri" id="sGo">Send</button></div>
 </form></dialog>
 
 <section class="board"><div class="wrap">
@@ -431,9 +447,10 @@ function crewCount(a){const ts=tasks.filter(t=>t.agentId===a.id);const app=ts.fi
 function load(a){const ts=tasks.filter(t=>t.agentId===a.id&&t.status!=="done");const run=ts.filter(t=>t.status==="running").length,k=crewCount(a);
   const open=a.manager?tasks.filter(t=>t.by==="manager"&&t.status!=="done").length:ts.length;
   const ask=a.manager?null:(ts.find(t=>t.run&&t.run.state==="needs_auth")||ts.find(t=>t.status==="review"&&t.run&&t.run.state==="done"&&!t.run.reviewed)||null);
-  const state=a.status==="offline"?"off":a.manager?(busy?"work":"ready"):(k.live||run?"work":ask?"ask":"sleep");
+  const blast=!a.manager&&a.held&&!blastSeen(a.held)?a.held:null;
+  const state=a.status==="offline"?"off":a.manager?(busy?"work":"ready"):(k.live||run?"work":ask||blast?"ask":"sleep");
   const lvl=open===0?["Free",0]:open<=2?["Light load",.3]:open<=5?["Busy",.65]:["Swamped",1];
-  return{open,run,live:k.live,scan:k.scan,total:k.total,state,lvl,ask,cur:ts.find(t=>t.run&&t.run.state==="running")}}
+  return{open,run,blast,live:k.live,scan:k.scan,total:k.total,state,lvl,ask,cur:ts.find(t=>t.run&&t.run.state==="running")}}
 const SKIN=["#f2c9a0","#d9a374","#a86f45","#6e4528"];
 function scene(a,L){
   const c=a.manager?"#ff6e4d":(LIGHTS[a.color]||LIGHTS.ice),st=L.state,skin=SKIN[(a.id||"").length%4];
@@ -474,6 +491,11 @@ function scene(a,L){
   return `<svg class="scene ${st}" viewBox="0 0 220 142" aria-hidden="true"><ellipse cx="112" cy="136" rx="98" ry="6" fill="var(--line)" opacity=".55"/>${chair}${deskG}${person}
     ${L.live>1?`<text x="182" y="36" font-family="Chakra Petch" font-weight="700" font-size="13" fill="var(--run)" text-anchor="end">×${L.live}</text>`:""}</svg>`;
 }
+const blastKey=h=>"hq-bl-"+h.sid+"-"+h.at;
+const blastSeen=h=>{try{return!!localStorage.getItem(blastKey(h))}catch(e){return false}};
+function blastBub(a){const h=a.held,id=esc(a.id);return `<div class="bub blast" data-ba="${id}"><b>Blast Radius held a risky command</b><p>Claude stopped before running this, so nothing changed:</p>${h.cmd?`<code>${esc(h.cmd)}</code>`:""}
+  <p class="res">${esc(h.text.replace(/^Blast Radius held this command and did not run it: /,""))}</p>
+  <div class="bb"><button type="button" class="pri" data-bterm="${id}">Review in terminal</button><button type="button" data-bok="${id}">Dismiss</button></div></div>`}
 function bubble(t){const r=t.run,id=esc(t.id);
   if(r.state==="needs_auth")return `<div class="bub auth" data-bt="${id}"><b>Needs your OK</b><p>${esc(t.title)}</p>
     <ul>${(r.denials||[]).map(d=>`<li><code>${esc(d.tool)}</code>${d.what?" "+esc(d.what):""}</li>`).join("")}</ul>
@@ -481,7 +503,7 @@ function bubble(t){const r=t.run,id=esc(t.id);
   return `<div class="bub rev" data-bt="${id}"><b>Ready for your review</b><p>${esc(t.title)}</p>${r.result?`<p class="res">${esc(r.result.slice(0,220))}${r.result.length>220?"…":""}</p>`:""}
     <div class="bb">${(agent(t.agentId)||{}).selfRepo?`<button type="button" class="pri" data-publish="${id}">Approve and publish</button>`:`<button type="button" class="pri" data-approve="${id}">Approve</button>`}<button type="button" data-back="${id}">Send back</button><button type="button" data-open="${id}">Details</button></div>
     <form class="backf" data-backf="${id}" hidden><input placeholder="What should Claude change?" aria-label="Feedback for Claude" maxlength="2000"><button class="pri">Send</button></form></div>`}
-function sessList(a){return `<ul class="sl">${a.sess.slice(0,3).map(x=>`<li><button type="button" class="slb${x.active?" on":""}" data-sc="${esc(x.id)}" title="Continue this session">${esc(x.title)}</button></li>`).join("")}</ul>`}
+function sessList(a){return `<ul class="sl">${a.sess.slice(0,3).map(x=>`<li><button type="button" class="slb${x.active?" on":""}" data-sc="${esc(x.id)}" title="Continue this session${x.pct!=null?" · "+x.pct+"% of context":""}">${esc(x.title)}</button>${x.edits&&floorFiles[x.id]?`<button type="button" class="rpb" data-rp="${esc(x.id)}" title="Replay Theater: step through the last turn's edits">▶ ${x.edits}</button>`:""}</li>`).join("")}</ul>`}
 function crewLine(a,L){return L.live?`${L.live} Claude session${L.live>1?"s":""} working`:L.total?`${L.total} Claude session${L.total>1?"s":""} so far`:"No Claude sessions yet"}
 const SLBL={work:"Working",sleep:"Napping",off:"Offline",ready:"Ready",ask:"Needs you"};
 function renderPods(){
@@ -495,8 +517,9 @@ function renderPods(){
     :a.sess&&a.sess.length?`<em>${crewLine(a,L)}</em>${sessList(a)}`:`<em>${crewLine(a,L)}</em>${run.length?esc(run[0].title)+(run.length>1?` <span class="role">+${run.length-1} more</span>`:""):L.open?L.open+" open task"+(L.open>1?"s":""):"Nothing open"}`;
     const chipCls=L.state==="work"?"s-busy":L.state==="sleep"?"s-idle":L.state==="off"?"s-offline":L.state==="ask"?"s-ask":"s-online";
     return `<div class="pod${a.manager?" mgr":""}${L.state==="off"?" off":""}" tabindex="0" role="button" data-a="${esc(a.id)}" style="--c:${a.manager?"var(--hot)":LIGHTS[a.color]||LIGHTS.ice}">
-    <span class="chip ${chipCls}">${SLBL[L.state]}</span>${L.ask&&L.state!=="off"?bubble(L.ask):""}${scene(a,L)}
+    <span class="chip ${chipCls}">${SLBL[L.state]}</span>${L.state!=="off"?(L.blast?blastBub(a):L.ask?bubble(L.ask):""):""}${scene(a,L)}
     <h3>${esc(a.name)}</h3><div class="role" title="${esc(a.cwd||"")}">${esc(a.manager?"Head agent":a.role||"General crew")}${a.selfRepo?' · <span class="syn">Edits this command center</span>':""}</div>
+    ${a.manager?wxLine(mgrCtx,"Head agent"):a.ctx&&a.sess&&a.sess.length?wxLine(a.ctx):""}
     ${a.manager?"":`<div class="wl" title="Workload"><i style="width:${Math.round(L.lvl[1]*100)}%"></i></div><div class="wlt">${L.lvl[0]} · ${L.open} open</div>`}
     <div class="now">${now}</div></div>`}).join("")
   +`<button class="pod addpod" id="addPod">+ New crew</button>`;
@@ -622,6 +645,7 @@ $("#addAgent").onclick=()=>openAgent();
 $("#q").addEventListener("input",renderBoard);$("#fa").addEventListener("change",renderBoard);
 document.addEventListener("click",e=>{
   if(e.target.closest(".bub")){bubClick(e);return}
+  const rp=e.target.closest("#pods [data-rp]");if(rp){openReplay(rp.dataset.rp);return}
   const sc=e.target.closest("#pods [data-sc]");if(sc){if(dk&&dk.fs)openSession(sc.dataset.sc);return}
   const nx=e.target.closest("[data-nx]");
   if(nx){const t=tasks.find(x=>x.id===nx.dataset.nx);if(t){const i=COLS.findIndex(c=>c[0]===t.status);move(t,{status:COLS[i+1][0]})}return}
@@ -864,7 +888,7 @@ function syncSessions(){
     if(ex)tasks=tasks.map(y=>y.id===id?t:y);else tasks.push(t);put("tasks",t)}
   render();
 }
-function openSession(id){sCur=sessions.find(x=>x.id===id);if(!sCur&&floorFiles[id]){const f=floorFiles[id];sCur={id,title:f.title||"Session",cwd:f.cwd,mtime:f.mtime}}if(!sCur)return;$("#sMode").value=mOpts().mode;
+function openSession(id){sCur=sessions.find(x=>x.id===id);if(!sCur&&floorFiles[id]){const f=floorFiles[id];sCur={id,title:f.title||"Session",cwd:f.cwd,mtime:f.mtime}}if(!sCur)return;$("#sMode").value=mOpts().mode;{const f=floorFiles[id];$("#sReplay").hidden=!(f&&f.edits&&f.edits.length);$("#sReplay").textContent=f&&f.edits?"Replay "+f.edits.length+" edit"+(f.edits.length===1?"":"s"):"Replay edits"}
   $("#sH").textContent=sCur.title;$("#sMeta").textContent=(sCur.cwd||"")+" · last active "+rel(sCur.mtime);$("#sMsg").value="";$("#sOut").hidden=true;$("#sOut").textContent="";
   $("#sGo").hidden=!!sProc;$("#sStop").hidden=!sProc;$("#sTerm").hidden=false;$("#dS").showModal();$("#sMsg").focus()}
 async function homeOr(c){return c||await dk.os.homedir()}
@@ -986,13 +1010,25 @@ function ensureCrew(cwd){if(!cwd||cwd.startsWith("~"))return crewByFolder(cwd);c
   const a={id:crewIdFor(cwd),name:(home?"Home":baseName(cwd))+" crew",role:"Claude Code in "+cwd,cwd,src:"live",status:"online",color:keys[agents.length%keys.length],created:Date.now(),updated:Date.now(),live:0,liveAt:0,sess:[]};
   if(/[\\/]main-repo$/i.test(cwd)){a.selfRepo=true;a.repoPath=cwd;a.role="Claude Code in "+cwd+" (this command center's code)"}
   agents.push(a);put("agents",a);render();return a}
-function parseSession(txt){let title="",summary="",cwd="",op="",opd="",last="",lastT=0;
+const cut=(x,n)=>String(x==null?"":x).slice(0,n);
+function parseSession(txt){let title="",summary="",cwd="",op="",opd="",last="",ctx=null,edits=[],held=null;const uses={};
   for(const line of txt.split("\n")){if(!line)continue;let m;try{m=JSON.parse(line)}catch(e){continue}
     if(m.type==="summary"&&m.summary)summary=m.summary;if(m.cwd&&!cwd)cwd=m.cwd;
-    if(m.type==="user"&&m.message&&!m.isMeta&&!title){const c=m.message.content;const t=typeof c==="string"?c:Array.isArray(c)?(c.find(x=>x.type==="text")||{}).text||"":"";if(t&&!t.startsWith("<"))title=t}
-    if(m.type==="assistant"&&m.message&&Array.isArray(m.message.content))for(const c of m.message.content){
-      if(c.type==="tool_use"){op=opOf(c.name);opd=what(c.name,c.input)}else if(c.type==="text"&&c.text){last=c.text;op=op||"Thinking"}}}
-  return{title:(summary||title).replace(/\s+/g," ").slice(0,110),cwd,op,opd,last:last.replace(/\s+/g," ").slice(0,200)}}
+    if(m.type==="user"&&m.message&&!m.isMeta){const c=m.message.content;const t=typeof c==="string"?c:Array.isArray(c)?(c.find(x=>x.type==="text")||{}).text||"":"";
+      if(t&&!t.startsWith("<")){if(!title)title=t;if(!m.isSidechain){edits=[];held=null}}
+      if(Array.isArray(c))for(const r of c){if(r.type!=="tool_result")continue;const rt=typeof r.content==="string"?r.content:Array.isArray(r.content)?r.content.map(x=>x.text||"").join(" "):"";
+        if(rt.includes("Blast Radius held this command")){const u=uses[r.tool_use_id]||{};held={cmd:cut((u.input||{}).command,400),text:cut(rt.replace(/\s+/g," "),400),at:Date.parse(m.timestamp)||0}}}}
+    if(m.type==="assistant"&&m.message){const mm=m.message;
+      if(mm.usage&&!m.isSidechain){const u=mm.usage,tok=(u.input_tokens||0)+(u.cache_read_input_tokens||0)+(u.cache_creation_input_tokens||0);if(tok){const win=/\[1m\]|-1m/i.test(mm.model||"")||tok>2e5?1e6:2e5;ctx={tok,win,pct:Math.min(100,Math.round(tok/win*100))}}}
+      if(Array.isArray(mm.content))for(const c of mm.content){
+        if(c.type==="tool_use"){uses[c.id]={name:c.name,input:c.input};op=opOf(c.name);opd=what(c.name,c.input);const i=c.input||{};
+          if(edits.length<60){if(c.name==="Edit")edits.push({tool:"Edit",file:cut(i.file_path,300),old:cut(i.old_string,2000),new:cut(i.new_string,2000)});
+            else if(c.name==="MultiEdit")for(const e of (i.edits||[]).slice(0,10))edits.push({tool:"MultiEdit",file:cut(i.file_path,300),old:cut(e.old_string,2000),new:cut(e.new_string,2000)});
+            else if(c.name==="Write")edits.push({tool:"Write",file:cut(i.file_path,300),old:"",new:cut(i.content,2000)})}}
+        else if(c.type==="text"&&c.text){last=c.text;op=op||"Thinking"}}}}
+  return{title:(summary||title).replace(/\s+/g," ").slice(0,110),cwd,op,opd,last:last.replace(/\s+/g," ").slice(0,200),ctx,edits,held}}
+const WX=p=>p<25?["☀","Clear","var(--ok)"]:p<50?["☁","Cloudy","var(--acc)"]:p<75?["☂","Showers","var(--rev)"]:p<90?["☇","Storm","var(--hot)"]:["↯","Compact soon","var(--hot)"];
+function wxLine(c,label){if(!c)return"";const w=WX(c.pct);return `<div class="wx" style="--wxc:${w[2]}" title="Token Weather: ${fmt(c.tok)} of ${fmt(c.win)} context tokens"><span class="ic">${w[0]}</span>${label?esc(label)+" · ":""}${w[1]} ${c.pct}% of context<span class="bar"><i style="width:${c.pct}%"></i></span></div>`}
 async function scanFloor(){
   if(!dk||!dk.fs||floorBusy)return;floorBusy=true;
   try{HOME=HOME||await dk.os.homedir();const sep=HOME.includes("\\")?"\\":"/",base=HOME+sep+".claude"+sep+"projects";
@@ -1008,13 +1044,14 @@ async function scanFloor(){
     let mgrSid="";try{mgrSid=localStorage.getItem("hq-mgr-sid")||""}catch(e){}
     for(const f of Object.values(floorFiles)){if(f.parsedAt===f.mtime||f.size>4e7)continue;
       const txt=await dk.fs.readFile(f.path,"utf8").catch(()=>null);if(txt==null)continue;Object.assign(f,parseSession(txt),{parsedAt:f.mtime})}
-    const by={};
+    const by={};mgrCtx=floorFiles[mgrSid]?floorFiles[mgrSid].ctx:null;
     for(const f of Object.values(floorFiles)){if(!f.cwd||f.id===mgrSid)continue;const k=normDir(f.cwd);(by[k]=by[k]||{cwd:f.cwd,list:[]}).list.push(f)}
     for(const g of Object.values(by)){g.list.sort((a,b)=>b.mtime-a.mtime);const a=ensureCrew(g.cwd);if(!a)continue;
       const act=g.list.filter(f=>now-f.mtime<90000),top=act[0]||g.list[0];
-      const sess=g.list.slice(0,6).map(f=>({id:f.id,title:f.title||"Untitled session",active:now-f.mtime<90000,at:Math.round(f.mtime)}));
-      const nx={live:act.length,op:act.length?top.op||"Working":"",opd:act.length?top.opd||"":"",last:top.last||"",sess};
-      const sig=x=>JSON.stringify([x.live,x.op,x.opd,(x.sess||[]).map(s=>s.id+(s.active?1:0)+s.title)]);
+      const sess=g.list.slice(0,6).map(f=>({id:f.id,title:f.title||"Untitled session",active:now-f.mtime<90000,at:Math.round(f.mtime),edits:(f.edits||[]).length,pct:f.ctx?f.ctx.pct:null}));
+      const hf=g.list.find(f=>f.held&&now-f.mtime<864e5),held=hf?{sid:hf.id,cwd:g.cwd,cmd:hf.held.cmd,text:hf.held.text,at:hf.held.at}:null;
+      const nx={live:act.length,op:act.length?top.op||"Working":"",opd:act.length?top.opd||"":"",last:top.last||"",sess,ctx:top.ctx||null,held};
+      const sig=x=>JSON.stringify([x.live,x.op,x.opd,(x.sess||[]).map(s=>s.id+(s.active?1:0)+s.title+s.edits+"/"+s.pct),x.held&&x.held.sid+x.held.at]);
       if(sig(a)!==sig(nx)||(nx.live&&now-(a.liveAt||0)>60000)){Object.assign(a,nx,{liveAt:now,updated:now});put("agents",a)}}
     for(const a of [...agents])if(a.src==="live"&&!by[normDir(a.cwd)]&&!tasks.some(t=>t.agentId===a.id&&t.status!=="done")&&!Object.keys(procs).some(id=>(tk(id)||{}).agentId===a.id)){
       if(a.live||(a.sess&&a.sess.length)){a.live=0;a.sess=[];a.op="";a.liveAt=now;put("agents",a)}
@@ -1072,7 +1109,25 @@ function sendLocal(text,hist){
       res({text:keep.join("\n").trim(),delegates:dl})});
     p.stdin.write(input).then(()=>p.stdin.end()).catch(()=>{});
   })}
-let mgrProc=null,mgrOp="";
+let mgrProc=null,mgrOp="",mgrCtx=null;
+
+/* Replay Theater: step through the file edits of a session's last turn */
+let rpList=[],rpI=0;
+function diffHtml(o,n){const a=o?o.split("\n"):[],b=n?n.split("\n"):[];let i=0;while(i<a.length&&i<b.length&&a[i]===b[i])i++;let j=0;while(j<a.length-i&&j<b.length-i&&a[a.length-1-j]===b[b.length-1-j])j++;
+  const rm=a.slice(i,a.length-j),ad=b.slice(i,b.length-j),cap=40,out=[];if(i>0)out.push(`<span class="m">  ${esc(a[i-1])}</span>`);
+  rm.slice(0,cap).forEach(l=>out.push(`<span class="d">- ${esc(l)}</span>`));if(rm.length>cap)out.push(`<span class="m">  … ${rm.length-cap} more removed</span>`);
+  ad.slice(0,cap).forEach(l=>out.push(`<span class="a">+ ${esc(l)}</span>`));if(ad.length>cap)out.push(`<span class="m">  … ${ad.length-cap} more added</span>`);
+  if(j>0)out.push(`<span class="m">  ${esc(a[a.length-j])}</span>`);return{h:out.join("")||'<span class="m">No visible change</span>',add:ad.length,del:rm.length}}
+function showReplay(){const e=rpList[rpI];if(!e)return;const d=diffHtml(e.old,e.new);
+  $("#rpStrip").innerHTML=rpList.map((x,i)=>`<button type="button" data-rps="${i}" aria-current="${i===rpI}" title="${esc(x.file)}">${i+1}</button>`).join("");
+  $("#rpFile").innerHTML=`${esc(e.file)}<small>${esc(e.tool)} · +${d.add} −${d.del} · step ${rpI+1} of ${rpList.length}</small>`;$("#rpDiff").innerHTML=d.h;
+  $("#rpPrev").disabled=rpI===0;$("#rpNext").disabled=rpI===rpList.length-1}
+function openReplay(id){const f=floorFiles[id];if(!f||!f.edits||!f.edits.length)return;rpList=f.edits;rpI=0;
+  $("#rpMeta").textContent=`${f.title||"Session"} · the file edits from its last turn${f.cwd?" in "+f.cwd:""}`;showReplay();$("#dR").showModal()}
+$("#rpPrev").onclick=()=>{if(rpI>0){rpI--;showReplay()}};$("#rpNext").onclick=()=>{if(rpI<rpList.length-1){rpI++;showReplay()}};
+$("#rpStrip").addEventListener("click",e=>{const b=e.target.closest("[data-rps]");if(b){rpI=+b.dataset.rps;showReplay()}});
+$("#dR").addEventListener("keydown",e=>{if(e.key==="ArrowRight"){$("#rpNext").click();e.preventDefault()}else if(e.key==="ArrowLeft"){$("#rpPrev").click();e.preventDefault()}});
+$("#sReplay").onclick=()=>{if(sCur){$("#dS").close();openReplay(sCur.id)}};
 
 /* self-editing: the command center crew changes this page */
 async function ensureRepo(crew){const home=await dk.os.homedir();let p=(crew.repoPath||"~/Main-Repo").trim();if(p==="~"||/^~[\\/]/.test(p))p=home+p.slice(1);
@@ -1107,6 +1162,9 @@ function renderTokens(){
 const tk=id=>tasks.find(x=>x.id===id);
 const needPC=b=>{const bb=b.closest(".bub");const p=bb.querySelector(".pcnote")||Object.assign(document.createElement("p"),{className:"pcnote"});p.textContent="Open the command center in the desktop app to continue this on your PC.";bb.appendChild(p)};
 function bubClick(e){const g=x=>e.target.closest(x);let b;
+  if(b=g("[data-bok]")){const a=agent(b.dataset.bok);if(a&&a.held){try{localStorage.setItem(blastKey(a.held),"1")}catch(er){}render()}return}
+  if(b=g("[data-bterm]")){const a=agent(b.dataset.bterm);if(!a||!a.held)return;if(!dk||!dk.childProcess)return needPC(b);
+    openTerm({id:a.held.sid,cwd:a.held.cwd}).then(()=>{try{localStorage.setItem(blastKey(a.held),"1")}catch(er){}render()},er=>say("act",er.message));return}
   if(b=g("[data-open]"))return openTask(tk(b.dataset.open));
   if(b=g("[data-publish]")){const t=tk(b.dataset.publish);if(!t)return;if(!dk||!dk.fs)return needPC(b);b.disabled=true;b.textContent="Publishing…";
     publishSelf(t).catch(er=>{b.disabled=false;b.textContent="Approve and publish";const bb=b.closest(".bub");const p=document.createElement("p");p.className="pcnote";p.textContent=er.message;bb.appendChild(p)});return}
