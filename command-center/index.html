@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Agent command center</title>
-<meta name="claude:search" content="A futuristic office floor where each AI agent sits at a glowing desk, with a floor manager you chat with who creates, assigns and moves tasks across the team. An Active work list shows what each agent is running, and an Organize board groups tasks by status, workstream or agent with drag and drop. In the installed desktop app a task can start a real Claude Code session on the computer, and the floor manager accepts voice input. The desktop app also lists and continues local Claude Code sessions, launches new ones with saved prompts, slash commands and subagents, and can start every agent on its tasks at once. Like a sci-fi mission control or operations room for a team of agents.">
+<meta name="claude:search" content="A futuristic office floor where each AI agent sits at a glowing desk, with a floor manager you chat with who turns every request into a Claude Code prompt and assigns it across the team. An Active work list shows what each agent is running, and an Organize board groups tasks by status, workstream or agent with drag and drop. In the installed desktop app a task can start a real Claude Code session on the computer, and the floor manager accepts voice input. The desktop app also lists and continues local Claude Code sessions, launches new ones with saved prompts, slash commands and subagents, and can start every agent on its tasks at once. Like a sci-fi mission control or operations room for a team of agents.">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions":["full-access","notifications"]}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -182,6 +182,9 @@ header{background:linear-gradient(180deg,color-mix(in srgb,var(--acc) 9%,var(--p
 .li{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--bg)}
 .li div{flex:1;min-width:0}.li b{display:block;font-size:14px}.li small{display:block;color:var(--dim);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .li button{min-height:36px;font-size:12px;padding:0 10px;flex:none}
+.mopt{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:13px;color:var(--dim);align-items:center}
+.mopt label{display:flex;align-items:center;gap:6px}.mopt input[type=checkbox]{width:18px;height:18px}
+.mopt input#mCwd{width:150px;height:34px;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:0 8px;font-size:14px;color:var(--ink)}
 footer{color:var(--dim);font-size:13px;padding:0 20px 32px;max-width:1240px;margin:0 auto}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -202,9 +205,10 @@ footer{color:var(--dim);font-size:13px;padding:0 20px 32px;max-width:1240px;marg
 <section class="ops"><div class="wrap">
   <div class="panel" id="mgrPanel">
     <h2>Floor manager</h2>
-    <p class="hint">Tell the floor manager what you need. It breaks work into tasks, hands them to the right agents and moves things along on this board. In the installed desktop app it can also start real Claude Code sessions on your PC to do the work.</p>
+    <p class="hint">Tell the floor manager what you need. It breaks work into tasks, hands them to the right agents and moves things along on this board. Every request becomes a Claude Code prompt that runs on your PC. Sent from your phone or a browser, it waits and starts as soon as the desktop app is open.</p>
     <div id="chat" aria-live="polite"></div>
     <form id="cf"><input id="cin" placeholder="e.g. Plan a launch for my app and split it across the team" aria-label="Message the floor manager" autocomplete="off"><button type="button" id="mic" class="mic" hidden aria-label="Speak to the floor manager" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="pri" id="csend">Send</button></form>
+    <div class="mopt"><label><input type="checkbox" id="mAuto" checked> Run every request in Claude Code</label><label><input type="checkbox" id="mEdit"> Let Claude edit files</label><label>Folder <input id="mCwd" placeholder="~" autocomplete="off"></label></div>
     <div class="sugs" id="sugs"></div>
   </div>
   <div class="panel">
@@ -396,6 +400,7 @@ function renderBoard(){
       ${view!=="status"?`<span>${COLS[i]?COLS[i][1]:""}</span>`:""}
       ${g&&view!=="group"?`<span class="ws">${esc(g.name)}</span>`:""}
       ${t.src==="claude"?'<span class="syn">Synced from Claude</span>':""}
+      ${t.pendingRun?'<span class="rchip running">Waiting for your PC</span>':""}
       ${t.run?`<span class="rchip ${esc(t.run.state)}">${t.run.state==="running"?"Claude Code running":t.run.state==="done"?"Claude Code finished":"Claude Code run failed"}</span>`:""}
       ${i>=0&&i<3?`<button class="nx" data-nx="${esc(t.id)}" aria-label="Move to ${COLS[i+1][1]}">${COLS[i+1][1]} →</button>`:""}</div></div>`}).join("")||'<div class="empty">Nothing here</div>'}</div>`}).join("")
     ||'<div class="empty">No workstreams yet. Press New workstream, or ask the floor manager to set some up.</div>';
@@ -531,11 +536,16 @@ const findGroup=v=>v&&(groups.find(g=>g.id===v)||groups.find(g=>g.name.toLowerCa
 const S=(p,r)=>({type:"object",properties:p,required:r||[]});
 const tools=[
   {name:"get_board",description:"Read every agent, workstream and task on the board right now.",inputSchema:S({}),execute:()=>boardSnapshot()},
-  {name:"create_task",description:"Create a task, optionally assigned to an agent and placed in a workstream. Assigning a queued task starts it running.",
-    inputSchema:S({title:{type:"string"},detail:{type:"string"},agent:{type:"string",description:"agent id or exact name"},workstream:{type:"string",description:"workstream id or exact name"},priority:{type:"string",enum:["high","normal","low"]},status:{type:"string",enum:["queued","running","review","done"]}},["title"]),
+  {name:"create_task",description:"Create a task with a complete Claude Code prompt. When 'Run every request' is on, it is sent to Claude Code on the person's PC automatically.",
+    inputSchema:S({title:{type:"string"},prompt:{type:"string",description:"A complete, self-contained, actionable prompt for Claude Code: the goal, the concrete steps or acceptance criteria, which files or folder if known, and what to report back. Write it as you would type it to Claude Code."},detail:{type:"string"},agent:{type:"string",description:"agent id or exact name"},workstream:{type:"string",description:"workstream id or exact name"},priority:{type:"string",enum:["high","normal","low"]},status:{type:"string",enum:["queued","running","review","done"]}},["title"]),
     execute:i=>{const a=findAgent(i.agent),g=findGroup(i.workstream);
       const t={id:uid(),created:Date.now(),updated:Date.now(),title:String(i.title).slice(0,140),detail:String(i.detail||"").slice(0,2000),priority:PR[i.priority]!=null?i.priority:"normal",status:COLS.some(c=>c[0]===i.status)?i.status:"queued",agentId:a?a.id:null,groupId:g?g.id:null,by:"manager"};
-      tasks.push(t);move(t,a?{agentId:a.id}:{});say("act",`Created "${t.title}"${a?" for "+a.name:""}`);return{ok:true,id:t.id}}},
+      if(i.prompt){t.prompt=String(i.prompt).slice(0,8000);if(!t.detail)t.detail=t.prompt.slice(0,2000)}
+      const o=mOpts();if(o.auto&&t.prompt){t.pendingRun=true;t.runCwd=o.cwd;t.runMode=o.mode}
+      tasks.push(t);move(t,a?{agentId:a.id}:{});
+      say("act",t.pendingRun?`Claude Code prompt for "${t.title}"${a?" ("+a.name+")":""}: ${t.prompt.slice(0,240)}${t.prompt.length>240?"…":""}`:`Created "${t.title}"${a?" for "+a.name:""}`);
+      if(t.pendingRun)pickUp();
+      return{ok:true,id:t.id,willRun:!!t.pendingRun,runsNow:!!(dk&&dk.childProcess)}}},
   {name:"update_task",description:"Change a task: reassign it, move it to another status or workstream, change priority, title or details.",
     inputSchema:S({id:{type:"string"},title:{type:"string"},detail:{type:"string"},agent:{type:"string",description:"agent id or exact name, or 'none' to unassign"},workstream:{type:"string",description:"workstream id or exact name, or 'none'"},priority:{type:"string",enum:["high","normal","low"]},status:{type:"string",enum:["queued","running","review","done"]}},["id"]),
     execute:i=>{const t=tasks.find(x=>x.id===i.id);if(!t)throw new Error("No task with that id");const ch={};
@@ -564,10 +574,10 @@ function addRunTool(){if(tools.some(t=>t.name==="run_task"))return;
     execute:i=>new Promise((res,rej)=>{const x=sessions.find(y=>y.id===i.id);if(!x||!/^[0-9a-f-]{36}$/i.test(x.id))return rej(new Error("No session with that id"));
       homeOr(x.cwd).then(cwd=>{let out="";say("act",`Sent to session: ${x.title}`);spawnClaude(["--resume",x.id,"--permission-mode",i.mode==="acceptEdits"?"acceptEdits":"plan"],cwd,String(i.message),l=>{out+=l},(code,sid,result)=>{scanSessions();res({ok:code===0,reply:(result||out).slice(-1500)})})},rej)})},
    {name:"list_library",description:"List the person's saved prompts, slash commands and subagents.",inputSchema:S({}),execute:()=>({prompts:prompts.map(p=>({name:p.name,text:p.text.slice(0,300)})),commands:cmds.map(c=>"/"+c.name),subagents:subs.map(a=>a.name)})});
-  SYSX="\nYou are running inside the installed desktop app, so run_task can start real Claude Code sessions on the person's PC. Use it when the person asks for something to be done or built, after creating the task. You can also launch_session for one-off work, list_sessions, continue_session to follow up in an existing session, and list_library for their saved prompts, slash commands and subagents. Default to mode 'plan' unless they asked for changes to files. Tell them which folder it runs in.";}
-let SYSX="\nYou only organize this board here: you cannot run the work in this view. If the person wants work actually done, tell them to open the command center in the installed desktop app, where tasks can start real Claude Code sessions.";
-const SYS=`You are the floor manager of an operations floor of AI agents, shown on the person's command-center page. The person talks to you directly. Your job: turn what they ask into clear tasks, delegate each to the best-suited agent by role and current load, group related tasks into workstreams, move tasks along when told, and report who is doing what.
-Rules: call get_board first. Use the tools to make changes; never claim a change you did not make with a tool. Prefer existing agents and workstreams; don't create duplicates. Keep tasks concrete (a verb and an outcome, under 80 characters) with useful detail. Don't overload one agent when others are idle. Never delete anything. Reply in short plain sentences, no markdown headings, and end by summarizing what you changed.`;
+  SYSX="\nYou are running inside the installed desktop app, so run_task can start real Claude Code sessions on the person's PC. create_task already sends prompts to Claude Code when 'Run every request' is on, so use run_task only to re-run an existing task. You can also launch_session for one-off work, list_sessions, continue_session to follow up in an existing session, and list_library for their saved prompts, slash commands and subagents. Default to mode 'plan' unless they asked for changes to files. Tell them which folder it runs in.";}
+let SYSX="\nThis view can't start Claude Code itself. Tasks you create with a prompt are queued and start automatically on the person's PC as soon as the command center is open in the installed desktop app. Say so briefly.";
+const SYS=`You are the floor manager of an operations floor of AI agents, shown on the person's command-center page. The person talks to you directly. Your job: turn everything they ask for into actionable Claude Code prompts, delegate each to the best-suited agent by role and current load, group related tasks into workstreams, move tasks along when told, and report who is doing what.
+Rules: call get_board first. Use the tools to make changes; never claim a change you did not make with a tool. Prefer existing agents and workstreams; don't create duplicates. Every request for work, however vague, becomes one or more create_task calls, each with a short title (a verb and an outcome, under 80 characters) and a full prompt: a self-contained instruction Claude Code can act on without asking, with the goal, steps or acceptance criteria, the files or folder if known, and what to report back. Split big requests into parallel prompts. Only questions about status are answered without creating tasks. Don't overload one agent when others are idle. Never delete anything. Reply in short plain sentences, no markdown headings, and end by summarizing what you changed.`;
 async function send(text){
   if(busy||!text.trim())return;const s=await window.claude?.use?.("sample").catch(()=>null);
   say("user",text.trim());
@@ -600,7 +610,15 @@ function showRun(t){
     :"Runs a real Claude Code session on your PC. Open this page in the installed desktop app to run it"+(instState==="available"?": press Install as app at the top first.":".");
   try{$("#rCwd").value=localStorage.getItem("hq-cwd")||"~"}catch(e){$("#rCwd").value="~"}
 }
-function prompt4(t){return `You were given this task from the person's agent command center.\n\nTask: ${t.title}\n\nDetails: ${t.detail||"(none)"}\n\nDo the task in the current folder. When you finish, reply with a short summary of what you did and anything the person needs to check.`}
+function mOpts(){return{auto:$("#mAuto").checked,mode:$("#mEdit").checked?"acceptEdits":"plan",cwd:$("#mCwd").value.trim()||"~"}}
+try{const o=JSON.parse(localStorage.getItem("hq-mopt")||"{}");if(o.auto===false)$("#mAuto").checked=false;if(o.edit)$("#mEdit").checked=true;$("#mCwd").value=o.cwd||localStorage.getItem("hq-cwd")||"~"}catch(e){}
+["#mAuto","#mEdit","#mCwd"].forEach(id=>$(id).addEventListener("change",()=>{try{localStorage.setItem("hq-mopt",JSON.stringify({auto:$("#mAuto").checked,edit:$("#mEdit").checked,cwd:$("#mCwd").value.trim()}))}catch(e){}}));
+function pickUp(){if(!dk||!dk.childProcess)return;
+  for(const t of tasks)if(t.pendingRun&&!procs[t.id]&&!pendQ.includes(t.id))pendQ.push(t.id);
+  while(pendQ.length&&Object.keys(procs).length<3){const t=tasks.find(x=>x.id===pendQ.shift());if(!t||!t.pendingRun)continue;
+    runTask(t,{cwd:t.runCwd||"~",mode:t.runMode}).catch(e=>{t.pendingRun=false;t.updated=Date.now();put("tasks",t);say("act",`Couldn't start "${t.title}": ${e.message}`)})}}
+const pendQ=[];setInterval(pickUp,4000);
+function prompt4(t){if(t.prompt)return t.prompt+"\n\nWhen you finish, reply with a short summary of what you did and anything the person needs to check.";return `You were given this task from the person's agent command center.\n\nTask: ${t.title}\n\nDetails: ${t.detail||"(none)"}\n\nDo the task in the current folder. When you finish, reply with a short summary of what you did and anything the person needs to check.`}
 async function runTask(t,opt){
   if(!dk||!dk.childProcess)throw new Error("Claude Code can only be started from the installed desktop app");
   if(procs[t.id])return{ok:true,already:true};
@@ -615,7 +633,7 @@ async function runTask(t,opt){
   out=`$ claude -p --permission-mode ${mode}   (in ${cwd})\n`;
   const p=dk.childProcess.spawn("claude",["-p","--permission-mode",mode,"--output-format","stream-json","--verbose"],{cwd,shell:true});
   procs[t.id]=p;
-  const cur=tasks.find(x=>x.id===t.id)||t;cur.status="running";save("running",true);
+  const cur=tasks.find(x=>x.id===t.id)||t;cur.status="running";cur.pendingRun=false;save("running",true);
   let buf="",result="";
   p.stdout.on("data",ch=>{buf+=ch;let i;while((i=buf.indexOf("\n"))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line)continue;
     try{const m=JSON.parse(line);
