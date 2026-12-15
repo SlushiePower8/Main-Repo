@@ -238,6 +238,8 @@ body{padding-bottom:150px}
 .pl{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg)}
 .pl b{font:600 15px "Chakra Petch",sans-serif}.pl .tag{font-size:11px;color:var(--dim);border:1px solid var(--line);border-radius:999px;padding:0 7px;margin-left:6px;vertical-align:2px}.pl .tag.on{color:var(--ok);border-color:var(--ok)}
 .pl p{grid-column:1/-1;margin:0;font-size:13px;color:var(--dim);line-height:1.35}.pl .pb{display:flex;gap:6px}.pl .pb button{padding:4px 10px;font-size:13px}.pl .msg{grid-column:1/-1;font-size:12px;color:var(--hot);white-space:pre-wrap;word-break:break-word}
+.btnlink{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:8px;padding:8px 14px;color:var(--acc);text-decoration:none;font-size:15px}.btnlink:hover{border-color:var(--acc)}
+.pod.cloud{--c:var(--hot)}.pod .cl{font-size:11px;color:var(--hot);border:1px solid var(--hot);border-radius:999px;padding:0 7px;margin-left:6px;vertical-align:2px}
 dialog.wide{width:min(760px,calc(100vw - 24px))}
 .rpstrip{display:flex;flex-wrap:wrap;gap:4px}.rpstrip button{min-width:30px;padding:3px 6px;font-size:12px}.rpstrip button[aria-current="true"]{background:var(--acc);color:var(--bg);border-color:var(--acc)}
 .rpfile{font:600 14px "Chakra Petch",sans-serif;word-break:break-all}.rpfile small{font:400 12px Inter,sans-serif;color:var(--dim);margin-left:8px}
@@ -360,6 +362,15 @@ footer{color:var(--dim);font-size:13px;padding:0 20px 32px;max-width:1240px;marg
   <div class="pllist" id="plList"></div>
   <div class="dbtn"><button type="button" id="plMkt" hidden>Add the official plugin marketplace</button><button type="button" id="plRe">Refresh</button><button class="pri">Close</button></div>
 </form></dialog>
+<dialog id="dC" class="wide"><form method="dialog">
+  <h3 id="cH">Cloud agent</h3>
+  <p class="hint" id="cMeta" style="margin:0;color:var(--dim);font-size:13px"></p>
+  <pre class="runout" id="cPrompt" style="max-height:24vh"></pre>
+  <p class="pcnote" id="cErr" hidden style="color:var(--hot);margin:0"></p>
+  <label>Message this agent<textarea id="cMsg" rows="2" maxlength="4000" placeholder="Steer it or give it the next step"></textarea></label>
+  <p class="hint" id="cHint" style="margin:0;color:var(--dim);font-size:13px"></p>
+  <div class="dbtn"><a id="cOpen" class="btnlink" target="_blank" rel="noopener" hidden>Open in Claude</a><button type="button" id="cRetry" hidden>Try again</button><button type="button" id="cDone">Finished, remove desk</button><button type="button" id="cX">Close</button><button type="button" class="pri" id="cSend">Send</button></div>
+</form></dialog>
 <dialog id="dR" class="wide"><form method="dialog">
   <h3>Replay Theater</h3>
   <p class="hint" id="rpMeta" style="margin:0;color:var(--dim);font-size:13px"></p>
@@ -460,13 +471,14 @@ function crewCount(a){const ts=tasks.filter(t=>t.agentId===a.id);const app=ts.fi
 function load(a){const ts=tasks.filter(t=>t.agentId===a.id&&t.status!=="done");const run=ts.filter(t=>t.status==="running").length,k=crewCount(a);
   const open=a.manager?tasks.filter(t=>t.by==="manager"&&t.status!=="done").length:ts.length;
   const ask=a.manager?null:(ts.find(t=>t.run&&t.run.state==="needs_auth")||ts.find(t=>t.status==="review"&&t.run&&t.run.state==="done"&&!t.run.reviewed)||null);
-  const blast=!a.manager&&a.held&&!blastSeen(a.held)?a.held:null;
-  const state=a.status==="offline"?"off":a.manager?(busy?"work":"ready"):(k.live||run?"work":ask||blast?"ask":"sleep");
+  const blast=!a.manager&&a.held&&!blastSeen(a.held)?a.held:null,cl=a.src==="cloud"?(a.cloud||{}):null;
+  const state=a.status==="offline"?"off":a.manager?(busy?"work":"ready"):cl?(cl.state==="failed"?"ask":cl.state==="starting"||Date.now()-(cl.at||0)<45*60000?"work":"sleep"):(k.live||run?"work":ask||blast?"ask":"sleep");
   const lvl=open===0?["Free",0]:open<=2?["Light load",.3]:open<=5?["Busy",.65]:["Swamped",1];
   return{open,run,blast,live:k.live,scan:k.scan,total:k.total,state,lvl,ask,cur:ts.find(t=>t.run&&t.run.state==="running")}}
+const isMgrLook=a=>a.manager||a.src==="cloud";
 const SKIN=["#f2c9a0","#d9a374","#a86f45","#6e4528"];
 function scene(a,L){
-  const c=a.manager?"#ff6e4d":(LIGHTS[a.color]||LIGHTS.ice),st=L.state,skin=SKIN[(a.id||"").length%4];
+  const c=isMgrLook(a)?"#ff6e4d":(LIGHTS[a.color]||LIGHTS.ice),st=L.state,skin=SKIN[(a.id||"").length%4];
   const scr=st==="work"?"#0f2f3c":st==="ready"||st==="ask"?"#122630":"#071014";
   const lines=st==="work"?[0,1,2,3].map(i=>`<rect class="ln" x="130" y="${49+i*7}" width="${[40,28,36,22][i]}" height="3" rx="1.5" fill="${i%2?c:"#8fe6ff"}" opacity=".85"/>`).join(""):"";
   const stack=Math.min(L.open,9);let papers="";for(let i=0;i<stack;i++)papers+=`<rect x="${186+(i%2)}" y="${92-i*3}" width="16" height="3" rx=".5" fill="${i%3?"#e8eef1":"#cfd9de"}" stroke="#9fb3bd" stroke-width=".4"/>`;
@@ -521,17 +533,18 @@ function crewLine(a,L){return L.live?`${L.live} Claude session${L.live>1?"s":""}
 const SLBL={work:"Working",sleep:"Napping",off:"Offline",ready:"Ready",ask:"Needs you"};
 function renderPods(){
   const rows=agents.map(a=>({a,L:load(a)}));
-  rows.sort((x,y)=>(y.a.manager?1:0)-(x.a.manager?1:0)||(y.L.live-x.L.live)||(y.L.run-x.L.run)||(y.L.open-x.L.open)||((x.a.created||0)-(y.a.created||0)));
+  rows.sort((x,y)=>(y.a.manager?1:0)-(x.a.manager?1:0)||((y.L.state==="work")-(x.L.state==="work"))||((y.L.state==="ask")-(x.L.state==="ask"))||(y.L.live-x.L.live)||(y.L.run-x.L.run)||(y.L.open-x.L.open)||((x.a.created||0)-(y.a.created||0)));
   $("#pods").innerHTML=rows.map(({a,L})=>{
     const run=tasks.filter(t=>t.agentId===a.id&&t.status==="running");
     const now=a.manager?`<em>${busy?(mgrOp||"Working on your request"):dk&&dk.childProcess?"Head agent · Claude Code on your PC":"Ready for your next request"}</em>${L.open} delegated task${L.open===1?"":"s"} open`
-      :L.cur?`<em>${esc(L.cur.run.op||"Working")}${L.cur.run.opd?" · "+esc(L.cur.run.opd.slice(0,60)):""}</em>${esc(L.cur.title)}`
+      :a.src==="cloud"?`<em>${(a.cloud||{}).state==="failed"?"Couldn't start in the cloud":(a.cloud||{}).state==="starting"?"Starting in the cloud…":L.state==="work"?"Working in the cloud":"Quiet for a while · check on it"} · ${rel((a.cloud||{}).at||a.created||Date.now())}</em>${(a.cloud||{}).url?`<a class="btnlink" style="padding:2px 10px;font-size:13px;margin-top:4px" href="${esc(a.cloud.url)}" target="_blank" rel="noopener">Open in Claude</a>`:""}`
+    :L.cur?`<em>${esc(L.cur.run.op||"Working")}${L.cur.run.opd?" · "+esc(L.cur.run.opd.slice(0,60)):""}</em>${esc(L.cur.title)}`
     :L.scan&&a.sess&&a.sess.length?`<em>${esc(a.op||"Working")}${a.opd?" · "+esc(a.opd.slice(0,60)):""}</em>${sessList(a)}`
     :a.sess&&a.sess.length?`<em>${crewLine(a,L)}</em>${sessList(a)}`:`<em>${crewLine(a,L)}</em>${run.length?esc(run[0].title)+(run.length>1?` <span class="role">+${run.length-1} more</span>`:""):L.open?L.open+" open task"+(L.open>1?"s":""):"Nothing open"}`;
     const chipCls=L.state==="work"?"s-busy":L.state==="sleep"?"s-idle":L.state==="off"?"s-offline":L.state==="ask"?"s-ask":"s-online";
-    return `<div class="pod${a.manager?" mgr":""}${L.state==="off"?" off":""}" tabindex="0" role="button" data-a="${esc(a.id)}" style="--c:${a.manager?"var(--hot)":LIGHTS[a.color]||LIGHTS.ice}">
+    return `<div class="pod${a.manager?" mgr":""}${a.src==="cloud"?" mgr cloud":""}${L.state==="off"?" off":""}" tabindex="0" role="button" data-a="${esc(a.id)}" style="--c:${a.manager?"var(--hot)":LIGHTS[a.color]||LIGHTS.ice}">
     <span class="chip ${chipCls}">${SLBL[L.state]}</span>${L.state!=="off"?(L.blast?blastBub(a):L.ask?bubble(L.ask):""):""}${scene(a,L)}
-    <h3>${esc(a.name)}</h3><div class="role" title="${esc(a.cwd||"")}">${esc(a.manager?"Head agent":a.role||"General crew")}${a.selfRepo?' · <span class="syn">Edits this command center</span>':""}</div>
+    <h3>${esc(a.name)}${a.src==="cloud"?'<span class="cl">☁ Cloud</span>':""}</h3><div class="role" title="${esc(a.cwd||"")}">${esc(a.manager?"Head agent":a.role||"General crew")}${a.selfRepo?' · <span class="syn">Edits this command center</span>':""}</div>
     ${a.manager?wxLine(mgrCtx,"Head agent"):a.ctx&&a.sess&&a.sess.length?wxLine(a.ctx):""}
     ${a.manager?"":`<div class="wl" title="Workload"><i style="width:${Math.round(L.lvl[1]*100)}%"></i></div><div class="wlt">${L.lvl[0]} · ${L.open} open</div>`}
     <div class="now">${now}</div></div>`}).join("")
@@ -578,7 +591,7 @@ function renderStats(){
   const act=agents.filter(a=>a.status!=="offline").length;
   const hi=tasks.filter(t=>t.priority==="high"&&t.status!=="done").length;
   $("#stats").innerHTML=`<div class="stat"><b>${act}/${agents.length}</b><span>Crews on the floor</span></div>
-  <div class="stat run"><b>${workers().reduce((x,a)=>x+load(a).live,0)+(busy?1:0)}</b><span>Claude sessions working</span></div>
+  <div class="stat run"><b>${workers().reduce((x,a)=>{const L=load(a);return x+(a.src==="cloud"?(L.state==="work"?1:0):L.live)},0)+(busy?1:0)}</b><span>Claude sessions working</span></div>
   <div class="stat rev"><b>${n("review")}</b><span>Need your review</span></div><div class="stat ok"><b>${n("done")}</b><span>Done</span></div>
   <div id="sync" class="${mode==="db"?"on":""}"><i></i>${mode==="db"?"Synced across your devices":"Saved in this browser only"}</div>`;
 }
@@ -666,7 +679,8 @@ document.addEventListener("click",e=>{
   if(e.target.closest("#addPod"))return openAgent();
   const rs=e.target.closest("[data-restore]");if(rs){const t=tasks.find(x=>x.id===rs.dataset.restore);if(t)move(t,{status:"queued"});return}
   const tk=e.target.closest(".task,.feed li,.bin b");if(tk)return openTask(tasks.find(x=>x.id===tk.dataset.t));
-  const pd=e.target.closest(".pod[data-a]");if(pd){const a=agent(pd.dataset.a);if(a&&a.manager){openDock();$("#cin").focus();return}return openAgent(a)}
+  if(e.target.closest("#pods a"))return;
+  const pd=e.target.closest(".pod[data-a]");if(pd){const a=agent(pd.dataset.a);if(a&&a.src==="cloud")return openCloud(a);if(a&&a.manager){openDock();$("#cin").focus();return}return openAgent(a)}
 });
 document.addEventListener("keydown",e=>{if(e.key!=="Enter"&&e.key!==" ")return;const el=document.activeElement;
   if(el&&(el.matches(".task")||el.matches(".feed li")||el.matches(".pod[data-a]"))){e.preventDefault();el.click()}});
@@ -790,9 +804,9 @@ try{const o=JSON.parse(localStorage.getItem("hq-mopt")||"{}");if(o.auto===false)
 ["#mAuto","#mAccess","#mCwd"].forEach(id=>$(id).addEventListener("change",()=>{try{localStorage.setItem("hq-mopt",JSON.stringify({auto:$("#mAuto").checked,access:$("#mAccess").value,cwd:$("#mCwd").value.trim()}))}catch(e){}}));
 $("#mFresh").onclick=()=>{try{localStorage.removeItem("hq-mgr-sid")}catch(e){}say("act","Started a fresh head agent session. Your next message opens a new Claude Code conversation.")};
 function pickUp(){if(!dk||!dk.childProcess)return;
-  for(const t of tasks)if(t.pendingRun&&!procs[t.id]&&!pendQ.includes(t.id))pendQ.push(t.id);
-  while(pendQ.length&&Object.keys(procs).length<3){const t=tasks.find(x=>x.id===pendQ.shift());if(!t||!t.pendingRun)continue;
-    runTask(t,{cwd:t.runCwd||mOpts().cwd,mode:t.runMode}).catch(e=>{t.pendingRun=false;t.updated=Date.now();put("tasks",t);say("act",`Couldn't start "${t.title}": ${e.message}`)})}}
+  for(const t of tasks)if(t.pendingRun&&!cloudBusy[t.id]&&!pendQ.includes(t.id))pendQ.push(t.id);
+  while(pendQ.length&&Object.keys(cloudBusy).length<3){const t=tasks.find(x=>x.id===pendQ.shift());if(!t||!t.pendingRun)continue;
+    cloudLaunch(t).catch(e=>{delete cloudBusy[t.id];t.pendingRun=false;t.updated=Date.now();put("tasks",t);say("act",`Couldn't start a cloud agent for "${t.title}": ${e.message}`)})}}
 const pendQ=[];setInterval(pickUp,4000);
 const SELF_RULES="You are one of the agents of the person's Agent Command Center, and this task changes the command center itself. It is a single self-contained HTML page at command-center/index.html in this git repository. First run git pull. Keep it one file with inline CSS and JS, keep the claude-artifacts-manifest tag and every existing feature working unless the task says otherwise, and check the script still parses. When done, commit with a clear message; do not push. The person reviews and publishes it from the command center.";
 function prompt4(t){const crew=agent(t.agentId);if(crew&&crew.selfRepo)return SELF_RULES+"\n\nTask: "+(t.prompt||t.title+(t.detail?"\n\n"+t.detail:""))+"\n\nWhen you finish, reply with a short summary of what you changed.";if(t.prompt)return t.prompt+"\n\nWhen you finish, reply with a short summary of what you did and anything the person needs to check.";return `You were given this task from the person's agent command center.\n\nTask: ${t.title}\n\nDetails: ${t.detail||"(none)"}\n\nDo the task in the current folder. When you finish, reply with a short summary of what you did and anything the person needs to check.`}
@@ -1074,17 +1088,17 @@ How to work:
 - Answer questions and do quick jobs (look something up, read a file, run a short command) yourself, right away.
 - For real work that takes a while, or several jobs at once, delegate: write one line per job, exactly like this, on its own line, with nothing else on the line:
 DELEGATE {"folder":"<absolute folder or ~/path>","title":"<verb + outcome, under 80 characters>","prompt":"<complete, self-contained Claude Code prompt: goal, steps or acceptance criteria, files, and what to report back>"}
-- The app starts a separate Claude Code session for every DELEGATE line in that folder, shows it as a person working at that folder's desk, and pops up a review for the person when it finishes. Split big work into parallel DELEGATE lines. Reuse the folders of existing desks when the work belongs there. New projects go in a new folder under the home folder.
-- Changes to the command center app itself go to folder ~/Main-Repo (its code is command-center/index.html there; tell the session to commit, not push).
+- The app starts a Claude Code CLOUD session (claude --cloud) for every DELEGATE line and shows it as its own desk on the floor. The cloud agent clones the GitHub repository of "folder" from GitHub, so folder must be a local checkout of a GitHub repo, and local commits must be pushed first. Use ~/Main-Repo unless the work belongs to another repo you know about. Tell the cloud agent to commit and push its work to a branch and open a pull request when done. Split big work into parallel DELEGATE lines, but don't start agents for no reason.
+- Changes to the command center app itself also go to ~/Main-Repo (its code is command-center/index.html there).
 - Never claim work happened unless you did it or delegated it. Reply in short plain sentences, no headings. Don't explain the DELEGATE format to the person; the app hides those lines and shows them as tasks.`;
 function floorSnap(){const ws=workers();
   return "[Floor right now]\n"+(ws.length?ws.map(a=>{const L=load(a);return `- ${a.name} (folder: ${a.cwd||"none"}): ${L.live?L.live+" session(s) working"+(a.op?", "+a.op+(a.opd?" "+a.opd.slice(0,80):""):""):"idle"}; ${L.open} open task(s)${L.ask?"; needs the person's review":""}`}).join("\n"):"- No desks yet.")
   +"\n[Open tasks]\n"+(tasks.filter(t=>t.status!=="done").slice(-15).map(t=>`- ${t.title} [${t.status}${t.run?", "+t.run.state:""}]${t.agentId&&agent(t.agentId)?" at "+agent(t.agentId).name:""}`).join("\n")||"- none")}
 function delegate(j){const o=mOpts();let folder=String(j.folder||"").trim()||o.cwd;
   const t={id:uid(),created:Date.now(),updated:Date.now(),title:String(j.title||j.prompt||"Task").slice(0,140),prompt:String(j.prompt||j.title||"").slice(0,8000),priority:"normal",status:"queued",agentId:null,groupId:null,by:"manager",runCwd:folder,runMode:o.mode};
-  t.detail=t.prompt.slice(0,2000);if(o.auto){t.pendingRun=true}
+  t.detail=t.prompt.slice(0,2000);t.pendingRun=true;
   absDir(folder).then(abs=>{t.runCwd=abs;const c=null;t.agentId=null;tasks.push(t);put("tasks",t);render();
-    say("act",`${t.pendingRun?"Started":"Queued"} "${t.title}" at ${c?c.name:folder}`);if(t.pendingRun)pickUp()}).catch(e=>say("act","Couldn't delegate: "+e.message))}
+    say("act",`Sending "${t.title}" to a cloud agent`);if(t.pendingRun)pickUp()}).catch(e=>say("act","Couldn't delegate: "+e.message))}
 function sendLocal(text,hist){
   return new Promise(async res=>{
     let sid="";try{sid=localStorage.getItem("hq-mgr-sid")||""}catch(e){}if(!/^[0-9a-f-]{36}$/i.test(sid))sid="";
@@ -1153,6 +1167,51 @@ $("#plList").addEventListener("click",e=>{const g=x=>e.target.closest(x);let b;
   if(b=g("[data-plu]"))return plAct(b.dataset.plu,"uninstall","Removing…");
   if(b=g("[data-plt]"))return plAct(b.dataset.plt,b.dataset.on==="1"?"disable":"enable",b.dataset.on==="1"?"Turning off…":"Turning on…")});
 $("#plMkt").onclick=async()=>{const b=$("#plMkt");b.disabled=true;b.textContent="Adding…";try{const r=await plCli("marketplace add anthropics/claude-plugins-official");if(r.code!==0)$("#plHint").textContent="Couldn't add it: "+String(r.stderr||r.stdout).slice(0,300)}catch(e){$("#plHint").textContent=e.message}b.disabled=false;b.textContent="Add the official plugin marketplace";plLoad()};
+
+/* cloud crews: delegated work runs as Claude Code cloud sessions; each one is a desk */
+const cloudBusy={};
+const CSID=/^(session|cse)_[A-Za-z0-9]+$/;
+const shArg=(s,win)=>'"'+String(s).replace(win?/["%!\r\n]+/g:/["$`\\!\r\n]+/g," ").replace(/\s+/g," ").trim()+'"';
+async function cloudLaunch(t){
+  if(cloudBusy[t.id])return;cloudBusy[t.id]=1;
+  HOME=HOME||await dk.os.homedir();const sep=HOME.includes("\\")?"\\":"/",win=(await dk.os.platform().catch(()=>""))==="win32";
+  let dir=await absDir(t.runCwd||"~/Main-Repo");
+  if(!await dk.fs.exists(dir+sep+".git").catch(()=>false))dir=await ensureRepo({repoPath:"~/Main-Repo"});
+  const desc=(t.prompt||t.title).slice(0,6000);
+  const id="cloud-"+t.id,keys=Object.keys(LIGHTS);
+  let a=agent(id);if(!a){a={id,name:t.title.slice(0,48),role:"Cloud agent · "+baseName(dir),src:"cloud",taskId:t.id,status:"online",color:"hot",created:Date.now(),updated:Date.now()};agents.push(a)}
+  a.cloud={state:"starting",repo:dir,at:Date.now()};put("agents",a);
+  t.pendingRun=false;t.status="running";t.agentId=id;t.updated=Date.now();put("tasks",t);render();
+  let out="";const p=dk.childProcess.spawn("claude",["--cloud",shArg(desc,win)],{cwd:dir,shell:true});
+  const kill=setTimeout(()=>p.kill().catch(()=>{}),180000);
+  p.stdout.on("data",ch=>{out+=ch});p.stderr.on("data",ch=>{out+=ch});p.on("error",e=>{out+=e.message});
+  p.on("exit",code=>{clearTimeout(kill);delete cloudBusy[t.id];const m=/claude\.ai\/code\/((?:session|cse)_[A-Za-z0-9]+)/.exec(out)||/Session ID:\s*((?:session|cse)_[A-Za-z0-9]+)/.exec(out);
+    const aa=agent(id)||a,tt=tasks.find(x=>x.id===t.id)||t;
+    if(m){aa.cloud={state:"running",sid:m[1],url:"https://claude.ai/code/"+m[1],repo:dir,at:Date.now()};say("act",`Started a cloud agent: "${tt.title}"`);
+      dk.notification&&dk.notification.show({body:"Cloud agent started: "+tt.title.slice(0,200)}).catch(()=>{})}
+    else{aa.cloud={state:"failed",repo:dir,at:Date.now(),error:out.replace(/\x1b\[[0-9;]*m/g,"").replace(/\s+/g," ").trim().slice(0,500)||"exit code "+code};tt.status="queued";put("tasks",tt);
+      say("act",`Couldn't start a cloud agent for "${tt.title}": ${aa.cloud.error}`)}
+    aa.updated=Date.now();put("agents",aa);render()});
+  p.stdin.end().catch(()=>{});
+}
+async function cloudSend(a,msg){const c=a.cloud||{};if(!CSID.test(c.sid||""))throw new Error("This cloud agent has no session yet.");
+  HOME=HOME||await dk.os.homedir();
+  const r=await new Promise(res=>{let out="";const p=dk.childProcess.spawn("claude",["-p","--cloud",c.sid,"--output-format","json"],{cwd:HOME,shell:true});
+    p.stdout.on("data",ch=>{out+=ch});p.stderr.on("data",ch=>{out+=ch});p.on("error",e=>{out+=e.message});p.on("exit",code=>res({code,out}));
+    p.stdin.write(msg).then(()=>p.stdin.end()).catch(()=>{})});
+  let ok=r.code===0;try{const j=JSON.parse(r.out.slice(r.out.indexOf("{")));ok=!!j.ok;if(!ok)throw new Error(j.error||"send failed")}catch(e){if(!ok)throw new Error((e.message&&e.message!=="send failed"?e.message:"")||r.out.replace(/\s+/g," ").trim().slice(0,300))}
+  a.cloud={...c,at:Date.now()};a.updated=Date.now();put("agents",a);render()}
+let cloudCur=null;
+function openCloud(a){cloudCur=a;const c=a.cloud||{},t=tk(a.taskId);
+  $("#cH").textContent=a.name;$("#cMeta").textContent=(c.state==="failed"?"Couldn't start":c.state==="starting"?"Starting in the cloud…":"Running in the cloud")+" · repo "+baseName(c.repo||"")+" · "+rel(a.created||Date.now());
+  $("#cPrompt").textContent=t?(t.prompt||t.title):"";$("#cErr").hidden=!c.error;$("#cErr").textContent=c.error||"";
+  $("#cOpen").hidden=!c.url;if(c.url)$("#cOpen").href=c.url;$("#cRetry").hidden=c.state!=="failed";
+  $("#cMsg").value="";$("#cHint").textContent=dk&&dk.childProcess?"":"Open the command center in the desktop app to message this agent.";$("#dC").showModal()}
+$("#cSend").onclick=()=>{const m=$("#cMsg").value.trim();if(!m||!cloudCur)return;if(!dk||!dk.childProcess)return;$("#cSend").disabled=true;$("#cHint").textContent="Sending…";
+  cloudSend(cloudCur,m).then(()=>{$("#cHint").textContent="Sent. It'll pick it up in the cloud.";$("#cMsg").value="";say("act",`Sent to cloud agent "${cloudCur.name}": ${m.slice(0,140)}`)},e=>{$("#cHint").textContent=e.message}).finally(()=>{$("#cSend").disabled=false})};
+$("#cDone").onclick=()=>{const a=cloudCur;if(!a)return;const t=tk(a.taskId);if(t){t.run={...(t.run||{}),reviewed:true};move(t,{status:"done"})}agents=agents.filter(x=>x.id!==a.id);del("agents",a.id);$("#dC").close();say("act",`Finished cloud agent "${a.name}"`);render()};
+$("#cRetry").onclick=()=>{const a=cloudCur,t=a&&tk(a.taskId);if(!t||!dk||!dk.childProcess)return;$("#dC").close();cloudLaunch(t).catch(e=>say("act",e.message))};
+$("#cX").onclick=()=>$("#dC").close();
 
 /* Replay Theater: step through the file edits of a session's last turn */
 let rpList=[],rpI=0;
