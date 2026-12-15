@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent command center</title>
+<meta name="claude:search" content="A futuristic office floor where each AI agent sits at a glowing desk, with a floor manager you chat with who creates, assigns and moves tasks across the team. An Active work list shows what each agent is running, and an Organize board groups tasks by status, workstream or agent with drag and drop. In the installed desktop app a task can start a real Claude Code session on the computer, and the floor manager accepts voice input. The desktop app also lists and continues local Claude Code sessions, launches new ones with saved prompts, slash commands and subagents, and can start every agent on its tasks at once. Like a sci-fi mission control or operations room for a team of agents.">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions":["full-access","notifications"]}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#e6edf0,#080d10);--floor:light-dark(#d6e0e5,#0d161b);--panel:light-dark(#f7fafb,#111c22);--line:light-dark(#b9c8cf,#1f3038);
+--ink:light-dark(#0c1a20,#e3f1f6);--dim:light-dark(#4d626b,#8aa3ad);--acc:light-dark(#0a7fb0,#5fd4ff);--hot:light-dark(#d2401f,#ff6e4d);
+--run:light-dark(#0a7fb0,#5fd4ff);--rev:light-dark(#a16b00,#ffc44d);--ok:light-dark(#2b8a52,#5fe39a);--off:light-dark(#8a9aa1,#4a5d65)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.disp{font-family:"Chakra Petch",Inter,sans-serif;letter-spacing:.01em}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:8px;min-height:44px;padding:0 16px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.task:focus-visible,.pod:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.pri{background:var(--acc);color:light-dark(#fff,#04131a);border-color:transparent;font-weight:600}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+header{border-bottom:1px solid var(--line);background:var(--panel)}
+header .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;padding-block:18px}
+h1{font-size:clamp(30px,5vw,46px);line-height:1.05;margin:0;font-weight:700}
+.sub{color:var(--dim);margin:4px 0 0;font-size:15px}
+.hd{flex:1 1 320px}
+.acts{display:flex;gap:10px;flex-wrap:wrap}
+.stats{display:flex;flex-wrap:wrap;gap:8px 28px;padding-block:14px;border-bottom:1px solid var(--line)}
+.stat b{display:block;font:600 30px/1 "Chakra Petch",sans-serif}
+.stat span{font-size:13px;color:var(--dim)}
+.stat.hot b{color:var(--hot)}.stat.run b{color:var(--run)}.stat.rev b{color:var(--rev)}.stat.ok b{color:var(--ok)}
+#sync{margin-left:auto;align-self:center;font-size:13px;color:var(--dim);display:flex;align-items:center;gap:8px}
+#sync i{width:8px;height:8px;border-radius:50%;background:var(--off)}
+#sync.on i{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+/* floor */
+.floor{position:relative;background:var(--floor);border-bottom:1px solid var(--line);overflow:hidden}
+.floor::before{content:"";position:absolute;inset:-40% -10% 0;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:56px 56px;transform:perspective(700px) rotateX(58deg);transform-origin:50% 100%;opacity:.7;pointer-events:none}
+.floor .wrap{position:relative;padding-block:28px 34px}
+.floor h2{font-size:22px;margin:0 0 4px}
+.floor .hint{color:var(--dim);font-size:14px;margin:0 0 18px}
+#pods{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:18px}
+.pod{position:relative;background:color-mix(in srgb,var(--panel) 88%,transparent);border:1px solid var(--line);border-radius:14px;padding:12px 14px 14px;cursor:pointer;transition:transform .15s,border-color .15s;backdrop-filter:blur(4px)}
+.pod:hover{transform:translateY(-3px);border-color:var(--c)}
+.pod.drop{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+.pod svg{display:block;width:100%;height:auto}
+.pod h3{margin:6px 0 0;font-size:18px;line-height:1.2}
+.pod .role{font-size:13px;color:var(--dim)}
+.pod .now{margin-top:8px;font-size:14px;border-top:1px dashed var(--line);padding-top:8px;min-height:44px}
+.pod .now em{font-style:normal;color:var(--dim);font-size:12px;display:block}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;border:1px solid currentColor}
+.chip::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.s-busy{color:var(--run)}.s-idle{color:var(--rev)}.s-online{color:var(--ok)}.s-offline{color:var(--off)}
+.pod .chip{position:absolute;top:12px;right:12px}
+.screen{animation:flick 3s infinite alternate}
+@keyframes flick{to{opacity:.65}}
+.addpod{display:grid;place-items:center;border-style:dashed;color:var(--dim);min-height:200px;font-weight:600}
+/* board */
+.board .wrap{padding-block:28px 48px}
+.bh{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:16px}
+.bh h2{margin:0;font-size:22px;flex:1 1 auto}
+.bh input,.bh select{height:44px;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:0 12px;font-size:16px}
+#cols{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+@media(max-width:900px){#cols{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){#cols{grid-template-columns:minmax(0,1fr)}}
+.col{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;min-height:180px;border-top:3px solid var(--k)}
+.col.drop{box-shadow:0 0 0 2px var(--acc)}
+.col h3{margin:0 0 10px;font-size:16px;display:flex;justify-content:space-between}
+.col h3 span{color:var(--dim);font-family:Inter}
+.task{background:var(--bg);border:1px solid var(--line);border-left:3px solid var(--k);border-radius:8px;padding:10px 12px;margin-bottom:8px;cursor:grab}
+.task.dragging{opacity:.4}
+.task b{display:block;font-weight:600;font-size:15px;line-height:1.3}
+.task .meta{display:flex;flex-wrap:wrap;gap:6px 10px;font-size:12px;color:var(--dim);margin-top:6px;align-items:center}
+.task .high{color:var(--hot);font-weight:600}
+.task .nx{margin-left:auto;min-height:32px;padding:0 10px;font-size:12px}
+.empty{color:var(--dim);font-size:13px;padding:8px 2px}
+/* dialog */
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);padding:0;width:min(520px,calc(100vw - 24px))}
+dialog::backdrop{background:rgb(0 0 0 / .55)}
+dialog form{padding:20px;display:grid;gap:12px}
+dialog h3{margin:0;font-size:20px}
+label{display:grid;gap:4px;font-size:13px;color:var(--dim)}
+dialog input,dialog select,dialog textarea{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:10px 12px;font-size:16px;color:var(--ink)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.dbtn{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+.dbtn .del{margin-right:auto;color:var(--hot)}
+.ask{color:var(--hot);font-size:14px}
+/* ops: manager + active work */
+.ops .wrap{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px;padding-block:28px 0}
+@media(max-width:860px){.ops .wrap{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;min-height:420px}
+.panel h2{margin:0;font-size:20px}
+.panel .hint{color:var(--dim);font-size:13px;margin:2px 0 12px}
+#chat{flex:1;overflow-y:auto;max-height:420px;display:flex;flex-direction:column;gap:10px;padding-right:4px}
+.msg{max-width:88%;padding:10px 12px;border-radius:12px;font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.me{align-self:flex-end;background:var(--acc);color:light-dark(#fff,#04131a)}
+.msg.fm{align-self:flex-start;background:var(--bg);border:1px solid var(--line)}
+.msg.act{align-self:flex-start;font-size:12px;color:var(--dim);padding:2px 4px;background:none}
+#cf{display:flex;gap:8px;margin-top:12px}
+#cin{flex:1;height:44px;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:0 12px;font-size:16px}
+.sugs{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.sugs button{min-height:32px;font-size:13px;padding:0 10px;border-radius:99px;color:var(--dim)}
+#active{display:grid;gap:12px;overflow-y:auto;max-height:470px}
+.aw h3{margin:0 0 6px;font-size:15px;display:flex;align-items:center;gap:8px}
+.aw h3 i{width:10px;height:10px;border-radius:50%;background:var(--c)}
+.aw ul{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+.aw li{display:flex;gap:8px;align-items:baseline;font-size:14px;padding:6px 10px;border-radius:8px;background:var(--bg);border:1px solid var(--line);cursor:pointer}
+.aw li span{font-size:11px;font-weight:600;flex:none}
+.aw li .r{color:var(--run)}.aw li .v{color:var(--rev)}
+.pod.mgr{border-color:var(--hot);background:color-mix(in srgb,var(--hot) 8%,var(--panel))}
+.pod.mgr .role{color:var(--hot)}
+.tabs{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.tabs button{border:0;border-radius:0;min-height:42px}
+.tabs button[aria-pressed=true]{background:var(--acc);color:light-dark(#fff,#04131a);font-weight:600}
+#cols.many{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
+.col h3 .gx{font:inherit;font-size:12px;min-height:28px;padding:0 8px;border:0;background:none;color:var(--dim)}
+.task .ws{color:var(--acc)}
+.syn{font-size:11px;font-weight:600;color:var(--ok);border:1px solid currentColor;border-radius:99px;padding:0 6px}
+/* busy desks */
+.pod.off{opacity:.55;filter:grayscale(.85)}.pod.idle{opacity:.82}
+.type rect{animation:key .9s infinite}.type rect:nth-child(2){animation-delay:.3s}.type rect:nth-child(3){animation-delay:.6s}
+@keyframes key{0%,100%{opacity:.15}50%{opacity:1}}
+.pulse{animation:pulse 1.6s infinite;transform-origin:150px 40px}
+@keyframes pulse{0%{transform:scale(1);opacity:.6}100%{transform:scale(1.6);opacity:0}}
+/* mic */
+.mic{display:grid;place-items:center;padding:0;width:44px;flex:none}
+.mic svg{width:18px;height:18px}
+.mic.on{background:var(--hot);color:#fff;border-color:transparent;animation:flick .8s infinite alternate}
+/* feed + bin */
+.feed{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.feed li{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;padding:8px 10px;border-radius:8px;background:var(--bg);border:1px solid var(--line);border-left:3px solid var(--k);cursor:pointer;font-size:14px}
+.feed li small{grid-column:2;color:var(--dim);font-size:12px}
+.feed li span{font-size:11px;font-weight:600;color:var(--k)}
+.bin{margin-top:14px;border:1px dashed var(--line);border-radius:10px}
+.bin summary{cursor:pointer;padding:10px 12px;min-height:44px;display:flex;align-items:center;gap:8px;font-weight:600;color:var(--dim)}
+.bin summary svg{width:18px;height:18px}
+.bin ul{list-style:none;margin:0;padding:0 10px 10px;display:grid;gap:6px;max-height:240px;overflow-y:auto}
+.bin li{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dim)}
+.bin li b{flex:1;font-weight:500;text-decoration:line-through;cursor:pointer}
+.bin li button{min-height:32px;font-size:12px;padding:0 10px}
+/* runner */
+.runbox{border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:10px;background:var(--bg)}
+.runbox h4{margin:0;font:600 15px "Chakra Petch",sans-serif}
+.runbox p{margin:0;font-size:13px;color:var(--dim)}
+.runout{max-height:220px;overflow:auto;font:12px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px;margin:0}
+.rchip{font-size:11px;font-weight:600;border-radius:99px;padding:0 6px;border:1px solid currentColor}
+.rchip.running{color:var(--run)}.rchip.done{color:var(--ok)}.rchip.failed{color:var(--hot)}
+header{background:linear-gradient(180deg,color-mix(in srgb,var(--acc) 9%,var(--panel)),var(--panel))}
+.tabs button{min-height:44px}.task .nx{min-height:36px}
+/* sessions */
+.sess .wrap{padding-block:28px 0}
+.sess .panel{min-height:0}
+.sh{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+.sh h2{flex:1 1 auto}
+.sh label{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink)}
+.sh input[type=checkbox]{width:20px;height:20px}
+#slist{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}
+.si{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg);display:grid;gap:4px}
+.si b{font-size:15px;line-height:1.3}
+.si small{color:var(--dim);font-size:12px;overflow-wrap:anywhere}
+.si p{margin:0;font-size:13px;color:var(--dim);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.si .live{color:var(--run);font-weight:600}
+.si .dbtn{margin-top:4px}.si .dbtn button{min-height:36px;font-size:13px;padding:0 12px}
+#sCont textarea{width:100%}
+/* console */
+.con .wrap{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px;padding-block:28px 0}
+@media(max-width:860px){.con .wrap{grid-template-columns:minmax(0,1fr)}}
+#lf{display:grid;gap:10px}
+#lf textarea,#lf input,#lf select,#pf input,#pf textarea{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:10px 12px;font-size:16px;color:var(--ink);width:100%}
+.row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media(max-width:600px){.row3{grid-template-columns:minmax(0,1fr)}}
+#runs{display:grid;gap:8px;margin-top:12px}
+.run{border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.run summary{cursor:pointer;padding:8px 12px;min-height:44px;display:flex;align-items:center;gap:8px;font-size:14px}
+.run summary b{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.run pre{margin:0 10px 10px}
+.lib .tabs{margin-bottom:10px;align-self:flex-start}
+#libList{display:grid;gap:6px;overflow-y:auto;max-height:360px}
+.li{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--bg)}
+.li div{flex:1;min-width:0}.li b{display:block;font-size:14px}.li small{display:block;color:var(--dim);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.li button{min-height:36px;font-size:12px;padding:0 10px;flex:none}
+footer{color:var(--dim);font-size:13px;padding:0 20px 32px;max-width:1240px;margin:0 auto}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="hd"><h1>Operations floor</h1><p class="sub">Talk to your floor manager, watch every desk, and organize the work. Drag a task onto a desk to assign it.</p></div>
+  <div class="acts"><button id="inst" hidden>Install as app</button><button id="runAll" hidden>Start all agents</button><button id="addAgent">Add agent</button><button class="pri" id="addTask">New task</button></div>
+</div>
+<div class="wrap stats" id="stats"></div>
+</header>
+
+<section class="floor"><div class="wrap">
+  <h2>The floor</h2><p class="hint">Click a desk to edit the agent. Its screen glows with what it's doing.</p>
+  <div id="pods"></div>
+</div></section>
+
+<section class="ops"><div class="wrap">
+  <div class="panel" id="mgrPanel">
+    <h2>Floor manager</h2>
+    <p class="hint">Tell the floor manager what you need. It breaks work into tasks, hands them to the right agents and moves things along on this board. In the installed desktop app it can also start real Claude Code sessions on your PC to do the work.</p>
+    <div id="chat" aria-live="polite"></div>
+    <form id="cf"><input id="cin" placeholder="e.g. Plan a launch for my app and split it across the team" aria-label="Message the floor manager" autocomplete="off"><button type="button" id="mic" class="mic" hidden aria-label="Speak to the floor manager" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="pri" id="csend">Send</button></form>
+    <div class="sugs" id="sugs"></div>
+  </div>
+  <div class="panel">
+    <h2>Active work</h2>
+    <p class="hint">Running and review tasks, newest first. Finished work goes to the recycling bin.</p>
+    <div id="active"></div>
+  </div>
+</div></section>
+
+<section class="con"><div class="wrap">
+  <div class="panel">
+    <h2>Launch console</h2>
+    <p class="hint" id="lHint">Start a new Claude Code session on your PC. Works in the installed desktop app.</p>
+    <form id="lf">
+      <textarea id="lPrompt" rows="3" maxlength="8000" placeholder="What should Claude do? Start with / to run one of your slash commands." aria-label="Prompt"></textarea>
+      <div class="row3">
+        <label>Folder<input id="lCwd" placeholder="~" autocomplete="off"></label>
+        <label>Subagent<select id="lAgent"><option value="">None</option></select></label>
+        <label>Claude may<select id="lMode"><option value="plan">Read and plan only</option><option value="acceptEdits">Edit files</option></select></label>
+      </div>
+      <div class="dbtn"><button type="button" id="lSave">Save as prompt</button><button class="pri" id="lGo">Launch session</button></div>
+    </form>
+    <div id="runs"></div>
+  </div>
+  <div class="panel lib">
+    <h2>Library</h2>
+    <p class="hint">Saved prompts sync everywhere. Slash commands and subagents come from your PC.</p>
+    <div class="tabs" role="group" aria-label="Library"><button data-lib="prompts" aria-pressed="true">Prompts</button><button data-lib="commands" aria-pressed="false">Commands</button><button data-lib="agents" aria-pressed="false">Subagents</button></div>
+    <div id="libList"></div>
+  </div>
+</div></section>
+
+<dialog id="dP"><form method="dialog" id="pf">
+  <h3 id="pH">Save prompt</h3>
+  <label>Name<input id="pName" required maxlength="60"></label>
+  <label>Prompt<textarea id="pText" rows="5" maxlength="8000" required></textarea></label>
+  <p class="ask" id="pAsk" hidden>Delete this prompt? Press Delete again to confirm.</p>
+  <div class="dbtn"><button type="button" class="del" id="pDel">Delete</button><button type="button" id="pX">Cancel</button><button class="pri">Save</button></div>
+</form></dialog>
+
+<section class="sess"><div class="wrap"><div class="panel">
+  <div class="sh"><h2>Claude Code sessions</h2>
+    <label id="sAutoL" hidden><input type="checkbox" id="sAuto" checked> Keep the board synced</label>
+    <button id="sAccess" hidden>Allow full access</button><button id="sScan" hidden>Refresh</button></div>
+  <p class="hint" id="sHint">Every Claude Code session on your PC shows here when you open the command center in the installed desktop app.</p>
+  <div id="slist"></div>
+</div></div></section>
+
+<dialog id="dS"><form method="dialog" id="fS">
+  <h3 id="sH">Continue session</h3>
+  <p class="hint" id="sMeta" style="margin:0;color:var(--dim);font-size:13px"></p>
+  <label>Message to Claude<textarea id="sMsg" rows="3" maxlength="4000" placeholder="What should Claude do next in this session?"></textarea></label>
+  <label>Claude may<select id="sMode"><option value="plan">Read and plan only</option><option value="acceptEdits">Edit files in that folder</option></select></label>
+  <pre class="runout" id="sOut" hidden></pre>
+  <div class="dbtn"><button type="button" id="sTerm">Open in terminal</button><button type="button" id="sX">Close</button><button type="button" id="sStop" hidden>Stop</button><button class="pri" id="sGo">Send</button></div>
+</form></dialog>
+
+<section class="board"><div class="wrap">
+  <div class="bh"><h2>Organize</h2>
+    <div class="tabs" role="group" aria-label="Group tasks by"><button data-v="status" aria-pressed="true">By status</button><button data-v="group" aria-pressed="false">By workstream</button><button data-v="agent" aria-pressed="false">By agent</button></div>
+    <input id="q" type="search" placeholder="Search tasks" aria-label="Search tasks">
+    <select id="fa" aria-label="Filter by agent"></select>
+    <button id="addGroup">New workstream</button>
+  </div>
+  <div id="cols"></div>
+</div></section>
+<footer id="foot">Loading saved data…</footer>
+
+<dialog id="dT"><form method="dialog" id="fT">
+  <h3 id="tH">New task</h3>
+  <label>Task<input id="tTitle" required maxlength="140"></label>
+  <label>Details<textarea id="tDet" rows="3" maxlength="2000"></textarea></label>
+  <div class="row2">
+    <label>Status<select id="tSt"></select></label>
+    <label>Priority<select id="tPr"><option value="high">High</option><option value="normal" selected>Normal</option><option value="low">Low</option></select></label>
+  </div>
+  <div class="row2"><label>Assigned agent<select id="tAg"></select></label><label>Workstream<select id="tGr"></select></label></div>
+  <div class="runbox" id="runBox" hidden>
+    <h4>Run with Claude Code</h4>
+    <p id="runNote">Starts a real Claude Code session on your PC for this task.</p>
+    <div id="runCtl" class="row2">
+      <label>Folder<input id="rCwd" placeholder="~" autocomplete="off"></label>
+      <label>Claude may<select id="rMode"><option value="plan">Read and plan only</option><option value="acceptEdits">Edit files in that folder</option></select></label>
+    </div>
+    <div class="dbtn" id="runBtns"><button type="button" class="pri" id="rGo">Run now</button><button type="button" id="rStop" hidden>Stop</button></div>
+    <pre class="runout" id="rOut" hidden></pre>
+  </div>
+  <p class="ask" id="tAsk" hidden>Delete this task? Press Delete again to confirm.</p>
+  <div class="dbtn"><button type="button" class="del" id="tDel">Delete</button><button type="button" id="tX">Cancel</button><button class="pri" id="tOk">Save</button></div>
+</form></dialog>
+
+<dialog id="dG"><form method="dialog" id="fG">
+  <h3 id="gH">New workstream</h3>
+  <label>Name<input id="gName" required maxlength="40" placeholder="A project or area of work"></label>
+  <p class="ask" id="gAsk" hidden>Remove this workstream? Its tasks stay, without a workstream. Press Remove again to confirm.</p>
+  <div class="dbtn"><button type="button" class="del" id="gDel">Remove</button><button type="button" id="gX">Cancel</button><button class="pri">Save</button></div>
+</form></dialog>
+
+<dialog id="dA"><form method="dialog" id="fA">
+  <h3 id="aH">New agent</h3>
+  <label>Name<input id="aName" required maxlength="40"></label>
+  <label>Role<input id="aRole" maxlength="80" placeholder="What this agent handles"></label>
+  <div class="row2">
+    <label>Status<select id="aSt"><option value="online">Online</option><option value="busy">Busy</option><option value="idle">Idle</option><option value="offline">Offline</option></select></label>
+    <label>Desk light<select id="aCol"></select></label>
+  </div>
+  <p class="ask" id="aAsk" hidden>Remove this agent? Their tasks become unassigned. Press Remove again to confirm.</p>
+  <div class="dbtn"><button type="button" class="del" id="aDel">Remove</button><button type="button" id="aX">Cancel</button><button class="pri">Save</button></div>
+</form></dialog>
+
+<script>
+{
+const COLS=[["queued","Queued","var(--dim)"],["running","Running","var(--run)"],["review","Review","var(--rev)"],["done","Done","var(--ok)"]];
+const SCOL=Object.fromEntries(COLS.map(c=>[c[0],c[2]]));
+const LIGHTS={ice:"#5fd4ff",coral:"#ff6e4d",gold:"#ffc44d",mint:"#5fe39a",rose:"#ff7ab8",steel:"#9fb3bd"};
+const SNAME={online:"Online",busy:"Busy",idle:"Idle",offline:"Offline"};
+const PR={high:0,normal:1,low:2};
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let agents=[],tasks=[],groups=[],chat=[],db=null,mode="local",loaded=false,editT=null,editA=null,editG=null,view="status";
+try{view=localStorage.getItem("hq-view")||"status"}catch(e){}
+
+/* storage */
+const LS="hq-v1";
+function lsLoad(){try{const d=JSON.parse(localStorage.getItem(LS)||"null");if(d){agents=d.agents||[];tasks=d.tasks||[];groups=d.groups||[];chat=d.chat||[];prompts=d.prompts||[]}}catch(e){}}
+function lsSave(){if(mode!=="local")return;try{localStorage.setItem(LS,JSON.stringify({agents,tasks,groups,prompts,chat:chat.slice(-60)}))}catch(e){}}
+function put(kind,obj){if(mode==="db"){db.doc(kind+"/"+obj.id).set(obj).catch(err)}else lsSave()}
+function del(kind,id){if(mode==="db"){db.doc(kind+"/"+id).delete().catch(err)}else lsSave()}
+function err(e){$("#foot").textContent="Couldn't save that change: "+(e&&e.message||e)}
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const agent=id=>agents.find(a=>a.id===id);
+const mgr=()=>agents.find(a=>a.manager);
+const workers=()=>agents.filter(a=>!a.manager);
+
+/* render */
+function desk(a){
+  const t=tasks.find(t=>t.agentId===a.id&&t.status==="running");
+  const c=a.manager?"#ff6e4d":(LIGHTS[a.color]||LIGHTS.ice), on=a.status!=="offline";
+  const scr=on?(t?"var(--run)":a.status==="idle"?"var(--rev)":c):"var(--off)";
+  const ini=esc((a.name||"?").trim().slice(0,2).toUpperCase());
+  return `<svg viewBox="0 0 200 120" aria-hidden="true">
+  <polygon points="100,62 180,92 100,120 20,92" fill="var(--line)" opacity=".5"/>
+  <polygon points="30,70 100,44 170,70 100,96" fill="var(--panel)" stroke="var(--line)"/>
+  <polygon points="30,70 100,96 100,104 30,78" fill="var(--line)"/>
+  <polygon points="100,96 170,70 170,78 100,104" fill="var(--line)" opacity=".7"/>
+  <g class="${on?"screen":""}"><polygon points="70,22 128,4 128,40 70,58" fill="${scr}" opacity=".9"/>
+  <polygon points="74,26 124,10 124,26 74,42" fill="#fff" opacity=".18"/></g>
+  ${a.manager?'<polygon points="40,40 64,31 64,52 40,61" fill="'+scr+'" opacity=".6"/>':""}
+  <polygon points="96,46 104,43 104,52 96,55" fill="var(--line)"/>
+  <polygon points="78,74 108,63 122,68 92,79" fill="var(--line)" opacity=".9"/>
+  ${t&&on?'<g class="type"><rect x="88" y="68" width="5" height="3" fill="var(--run)"/><rect x="97" y="65" width="5" height="3" fill="var(--run)"/><rect x="106" y="62" width="5" height="3" fill="var(--run)"/></g>':""}
+  ${(t||a.status==="busy")&&on?`<circle class="pulse" cx="150" cy="40" r="15" fill="none" stroke="${c}" stroke-width="2"/>`:""}
+  <circle cx="150" cy="40" r="15" fill="${on?c:"var(--off)"}" opacity=".95"/>
+  <circle cx="150" cy="40" r="21" fill="none" stroke="${on?c:"var(--off)"}" opacity=".35"/>
+  <text x="150" y="45" text-anchor="middle" font-family="Chakra Petch" font-weight="700" font-size="13" fill="#04131a">${ini}</text>
+  </svg>`;
+}
+function renderPods(){
+  const list=[...agents].sort((a,b)=>(b.manager?1:0)-(a.manager?1:0));
+  $("#pods").innerHTML=list.map(a=>{
+    const run=tasks.filter(t=>t.agentId===a.id&&t.status==="running");
+    const open=tasks.filter(t=>t.agentId===a.id&&t.status!=="done").length;
+    const now=a.manager?`<em>Delegated</em>${tasks.filter(t=>t.by==="manager"&&t.status!=="done").length} open tasks · press to talk`
+      :`<em>${run.length?"Working on":"Open tasks: "+open}</em>${run.length?esc(run[0].title)+(run.length>1?` <span class="role">+${run.length-1} more</span>`:""):"No task running"}`;
+    return `<div class="pod${a.manager?" mgr":""}${a.status==="offline"?" off":a.status==="idle"&&!run.length?" idle":""}" tabindex="0" role="button" data-a="${esc(a.id)}" style="--c:${a.manager?"var(--hot)":LIGHTS[a.color]||LIGHTS.ice}">
+    <span class="chip s-${esc(a.status)}">${SNAME[a.status]||"Online"}</span>${desk(a)}
+    <h3>${esc(a.name)}</h3>${a.src==="claude"?'<span class="syn">Real Claude session</span>':""}<div class="role">${esc(a.role||"General agent")}</div>
+    <div class="now">${now}</div></div>`}).join("")
+  +`<button class="pod addpod" id="addPod">+ Add a desk</button>`;
+}
+function lanes(){
+  if(view==="group")return[...groups.map(g=>({k:g.id,l:g.name,c:"var(--acc)",f:"groupId",g})),{k:"",l:"No workstream",c:"var(--off)",f:"groupId"}];
+  if(view==="agent")return[...workers().map(a=>({k:a.id,l:a.name,c:LIGHTS[a.color]||LIGHTS.ice,f:"agentId"})),{k:"",l:"Unassigned",c:"var(--off)",f:"agentId"}];
+  return COLS.map(([k,l,c])=>({k,l,c,f:"status"}));
+}
+function renderBoard(){
+  const q=$("#q").value.trim().toLowerCase(),fa=$("#fa").value;
+  document.querySelectorAll(".tabs button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===view));
+  const L=lanes();$("#cols").classList.toggle("many",view!=="status");
+  $("#cols").innerHTML=L.map(ln=>{
+    const list=tasks.filter(t=>(t[ln.f]||"")===ln.k&&(view!=="status"||true)&&(!fa||(fa==="none"?!t.agentId:t.agentId===fa))&&(!q||(t.title+" "+(t.detail||"")).toLowerCase().includes(q)))
+      .sort((a,b)=>(view!=="status"?COLS.findIndex(c=>c[0]===a.status)-COLS.findIndex(c=>c[0]===b.status):0)||(PR[a.priority]-PR[b.priority])||(b.updated||0)-(a.updated||0));
+    if(!list.length&&!ln.k&&view!=="status"&&!tasks.some(t=>!(t[ln.f])))return"";
+    return `<div class="col" data-f="${ln.f}" data-k="${esc(ln.k)}" style="--k:${ln.c}"><h3>${esc(ln.l)}<span>${list.length}${ln.g?` <button class="gx" data-g="${esc(ln.k)}" aria-label="Edit workstream">Edit</button>`:""}</span></h3>${list.map(t=>{
+      const i=COLS.findIndex(c=>c[0]===t.status),g=groups.find(x=>x.id===t.groupId);
+      return `<div class="task" draggable="true" tabindex="0" data-t="${esc(t.id)}" style="--k:${SCOL[t.status]||"var(--dim)"}"><b>${esc(t.title)}</b>
+      <div class="meta">${t.priority==="high"?'<span class="high">High</span>':t.priority==="low"?"<span>Low</span>":""}
+      ${view!=="agent"?`<span>${esc((agent(t.agentId)||{}).name||"Unassigned")}</span>`:""}
+      ${view!=="status"?`<span>${COLS[i]?COLS[i][1]:""}</span>`:""}
+      ${g&&view!=="group"?`<span class="ws">${esc(g.name)}</span>`:""}
+      ${t.src==="claude"?'<span class="syn">Synced from Claude</span>':""}
+      ${t.run?`<span class="rchip ${esc(t.run.state)}">${t.run.state==="running"?"Claude Code running":t.run.state==="done"?"Claude Code finished":"Claude Code run failed"}</span>`:""}
+      ${i>=0&&i<3?`<button class="nx" data-nx="${esc(t.id)}" aria-label="Move to ${COLS[i+1][1]}">${COLS[i+1][1]} →</button>`:""}</div></div>`}).join("")||'<div class="empty">Nothing here</div>'}</div>`}).join("")
+    ||'<div class="empty">No workstreams yet. Press New workstream, or ask the floor manager to set some up.</div>';
+}
+function renderActive(){
+  const an=id=>(agent(id)||{}).name||"Unassigned";
+  const feed=tasks.filter(t=>t.status==="running"||t.status==="review").sort((x,y)=>(y.updated||0)-(x.updated||0)).slice(0,12);
+  const done=tasks.filter(t=>t.status==="done").sort((x,y)=>(y.updated||0)-(x.updated||0));
+  const binOpen=$("#bin")?$("#bin").open:false;
+  $("#active").innerHTML=(feed.length?`<ul class="feed">${feed.map(t=>`<li data-t="${esc(t.id)}" tabindex="0" style="--k:${SCOL[t.status]}"><span>${t.status==="running"?"Running":"Review"}</span>${esc(t.title)}<small>${esc(an(t.agentId))}${t.priority==="high"?" · High priority":t.priority==="low"?" · Low priority":""}${t.run&&t.run.state==="running"?" · Claude Code running":""}</small></li>`).join("")}</ul>`
+    :'<div class="empty">Nothing running right now. Ask the floor manager to hand out work, or drag a task onto a desk.</div>')
+    +`<details class="bin" id="bin"${binOpen?" open":""}><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg>Recycling bin · ${done.length} done</summary>
+    <ul>${done.map(t=>`<li><b data-t="${esc(t.id)}">${esc(t.title)}</b><button type="button" data-restore="${esc(t.id)}">Restore</button></li>`).join("")||'<li>Empty</li>'}</ul></details>`;
+}
+function renderStats(){
+  const n=s=>tasks.filter(t=>t.status===s).length;
+  const act=agents.filter(a=>a.status!=="offline").length;
+  const hi=tasks.filter(t=>t.priority==="high"&&t.status!=="done").length;
+  $("#stats").innerHTML=`<div class="stat"><b>${act}/${agents.length}</b><span>Agents on the floor</span></div>
+  <div class="stat run"><b>${n("running")}</b><span>Running</span></div><div class="stat"><b>${n("queued")}</b><span>Queued</span></div>
+  <div class="stat rev"><b>${n("review")}</b><span>Need your review</span></div><div class="stat ok"><b>${n("done")}</b><span>Done</span></div>
+  <div class="stat hot"><b>${hi}</b><span>High priority open</span></div>
+  <div id="sync" class="${mode==="db"?"on":""}"><i></i>${mode==="db"?"Synced across your devices":"Saved in this browser only"}</div>`;
+}
+function renderFilter(){
+  const v=$("#fa").value;
+  $("#fa").innerHTML=`<option value="">All agents</option><option value="none">Unassigned</option>`+agents.map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("");
+  $("#fa").value=[...$("#fa").options].some(o=>o.value===v)?v:"";
+}
+function renderChat(){
+  const box=$("#chat"),stick=box.scrollHeight-box.scrollTop-box.clientHeight<60;
+  const list=[...chat].sort((a,b)=>a.at-b.at).slice(-60);
+  box.innerHTML=(list.length?"":`<div class="msg fm">I'm your floor manager. Tell me what you want done and I'll turn it into tasks, assign them to the right agents and keep the board moving. You can also ask me what everyone is working on.</div>`)
+    +list.map(m=>`<div class="msg ${m.role==="user"?"me":m.role==="act"?"act":"fm"}">${esc(m.text)}</div>`).join("")+(busy?`<div class="msg fm" id="live">${esc(liveText||"Thinking…")}</div>`:"");
+  if(stick||busy)box.scrollTop=box.scrollHeight;
+}
+function render(){renderStats();renderPods();renderFilter();renderBoard();renderActive();renderChat();
+  $("#foot").textContent=loaded?(agents.length||tasks.length?"":"Your floor is empty. Add an agent, then a task, to get started."):"Loading saved data…"}
+
+/* task dialog */
+$("#tSt").innerHTML=COLS.map(([k,l])=>`<option value="${k}">${l}</option>`).join("");
+$("#aCol").innerHTML=Object.keys(LIGHTS).map(k=>`<option value="${k}">${k[0].toUpperCase()+k.slice(1)}</option>`).join("");
+function openTask(t,preset){
+  editT=t||null;$("#tH").textContent=t?"Edit task":"New task";$("#tDel").hidden=!t;$("#tAsk").hidden=true;
+  $("#tAg").innerHTML=`<option value="">Unassigned</option>`+workers().map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("");
+  $("#tGr").innerHTML=`<option value="">None</option>`+groups.map(g=>`<option value="${esc(g.id)}">${esc(g.name)}</option>`).join("");
+  const p=preset||{};
+  $("#tTitle").value=t?t.title:"";$("#tDet").value=t?t.detail||"":"";$("#tSt").value=t?t.status:p.status||"queued";
+  $("#tPr").value=t?t.priority||"normal":"normal";$("#tAg").value=t?t.agentId||"":p.agentId||"";$("#tGr").value=t?t.groupId||"":p.groupId||"";
+  showRun(t);$("#dT").showModal();$("#tTitle").focus();
+}
+$("#fT").addEventListener("submit",e=>{
+  const title=$("#tTitle").value.trim();if(!title){e.preventDefault();return}
+  const t=editT?{...editT}:{id:uid(),created:Date.now()};
+  const cur=editT&&tasks.find(x=>x.id===editT.id);if(cur&&cur.run)t.run=cur.run;
+  Object.assign(t,{title,detail:$("#tDet").value.trim(),status:$("#tSt").value,priority:$("#tPr").value,agentId:$("#tAg").value||null,groupId:$("#tGr").value||null,updated:Date.now()});
+  if(editT)tasks=tasks.map(x=>x.id===t.id?t:x);else tasks.push(t);
+  put("tasks",t);render();
+});
+$("#tX").onclick=()=>$("#dT").close();
+$("#tDel").onclick=()=>{if($("#tAsk").hidden){$("#tAsk").hidden=false;return}
+  tasks=tasks.filter(x=>x.id!==editT.id);del("tasks",editT.id);$("#dT").close();render()};
+
+/* workstream dialog */
+function openGroup(g){editG=g||null;$("#gH").textContent=g?"Edit workstream":"New workstream";$("#gDel").hidden=!g;$("#gAsk").hidden=true;$("#gName").value=g?g.name:"";$("#dG").showModal();$("#gName").focus()}
+$("#fG").addEventListener("submit",e=>{const name=$("#gName").value.trim();if(!name){e.preventDefault();return}
+  const g=editG?{...editG,name,updated:Date.now()}:{id:uid(),name,created:Date.now(),updated:Date.now()};
+  groups=editG?groups.map(x=>x.id===g.id?g:x):[...groups,g];put("groups",g);if(!editG){view="group";saveView()}render()});
+$("#gX").onclick=()=>$("#dG").close();
+$("#gDel").onclick=()=>{if($("#gAsk").hidden){$("#gAsk").hidden=false;return}
+  const id=editG.id;groups=groups.filter(x=>x.id!==id);del("groups",id);
+  tasks.filter(t=>t.groupId===id).forEach(t=>{t.groupId=null;t.updated=Date.now();put("tasks",t)});$("#dG").close();render()};
+$("#addGroup").onclick=()=>openGroup();
+function saveView(){try{localStorage.setItem("hq-view",view)}catch(e){}}
+document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{view=b.dataset.v;saveView();renderBoard()});
+
+/* agent dialog */
+function openAgent(a){
+  editA=a||null;$("#aH").textContent=a?"Edit agent":"New agent";$("#aDel").hidden=!a||!!a.manager;$("#aAsk").hidden=true;
+  $("#aName").value=a?a.name:"";$("#aRole").value=a?a.role||"":"";$("#aSt").value=a?a.status:"online";
+  $("#aCol").value=a?a.color||"ice":Object.keys(LIGHTS)[agents.length%6];$("#dA").showModal();$("#aName").focus();
+}
+$("#fA").addEventListener("submit",e=>{
+  const name=$("#aName").value.trim();if(!name){e.preventDefault();return}
+  const a=editA?{...editA}:{id:uid(),created:Date.now()};
+  Object.assign(a,{name,role:$("#aRole").value.trim(),status:$("#aSt").value,color:$("#aCol").value,updated:Date.now()});
+  if(editA)agents=agents.map(x=>x.id===a.id?a:x);else agents.push(a);
+  put("agents",a);render();
+});
+$("#aX").onclick=()=>$("#dA").close();
+$("#aDel").onclick=()=>{if($("#aAsk").hidden){$("#aAsk").hidden=false;return}
+  const id=editA.id;agents=agents.filter(x=>x.id!==id);del("agents",id);
+  tasks.filter(t=>t.agentId===id).forEach(t=>{t.agentId=null;t.updated=Date.now();put("tasks",t)});
+  $("#dA").close();render()};
+
+/* interactions */
+$("#addTask").onclick=()=>openTask();
+$("#addAgent").onclick=()=>openAgent();
+$("#q").addEventListener("input",renderBoard);$("#fa").addEventListener("change",renderBoard);
+document.addEventListener("click",e=>{
+  const nx=e.target.closest("[data-nx]");
+  if(nx){const t=tasks.find(x=>x.id===nx.dataset.nx);if(t){const i=COLS.findIndex(c=>c[0]===t.status);move(t,{status:COLS[i+1][0]})}return}
+  const gx=e.target.closest("[data-g]");if(gx)return openGroup(groups.find(g=>g.id===gx.dataset.g));
+  if(e.target.closest("#addPod"))return openAgent();
+  const rs=e.target.closest("[data-restore]");if(rs){const t=tasks.find(x=>x.id===rs.dataset.restore);if(t)move(t,{status:"queued"});return}
+  const tk=e.target.closest(".task,.feed li,.bin b");if(tk)return openTask(tasks.find(x=>x.id===tk.dataset.t));
+  const pd=e.target.closest(".pod[data-a]");if(pd){const a=agent(pd.dataset.a);if(a&&a.manager){$("#mgrPanel").scrollIntoView({behavior:"smooth",block:"center"});$("#cin").focus({preventScroll:true});return}return openAgent(a)}
+});
+document.addEventListener("keydown",e=>{if(e.key!=="Enter"&&e.key!==" ")return;const el=document.activeElement;
+  if(el&&(el.matches(".task")||el.matches(".feed li")||el.matches(".pod[data-a]"))){e.preventDefault();el.click()}});
+function move(t,ch){Object.assign(t,ch,{updated:Date.now()});
+  if(ch.agentId&&t.status==="queued")t.status="running";
+  if(t.status==="running"&&t.agentId){const a=agent(t.agentId);if(a&&a.status!=="busy"&&a.status!=="offline"){a.status="busy";a.updated=Date.now();put("agents",a)}}
+  put("tasks",t);render()}
+let drag=null;
+document.addEventListener("dragstart",e=>{const tk=e.target.closest&&e.target.closest(".task");if(!tk)return;drag=tk.dataset.t;tk.classList.add("dragging");e.dataTransfer.setData("text/plain",drag);e.dataTransfer.effectAllowed="move"});
+document.addEventListener("dragend",()=>{drag=null;document.querySelectorAll(".dragging,.drop").forEach(x=>x.classList.remove("dragging","drop"))});
+const zoneOf=e=>{const z=e.target.closest(".col,.pod[data-a]");if(z&&z.matches(".pod")&&(agent(z.dataset.a)||{}).manager)return null;return z};
+document.addEventListener("dragover",e=>{if(!drag)return;const z=zoneOf(e);document.querySelectorAll(".drop").forEach(x=>x!==z&&x.classList.remove("drop"));if(z){e.preventDefault();z.classList.add("drop")}});
+document.addEventListener("drop",e=>{if(!drag)return;const z=zoneOf(e);const t=tasks.find(x=>x.id===drag);if(!z||!t)return;e.preventDefault();
+  if(z.dataset.f)move(t,{[z.dataset.f]:z.dataset.k||null});else move(t,{agentId:z.dataset.a})});
+
+/* floor manager */
+let busy=false,liveText="";
+function say(role,text){const m={id:uid(),role,text:String(text).slice(0,4000),at:Date.now()};chat.push(m);put("chat",m);renderChat()}
+function boardSnapshot(){
+  return {agents:workers().map(a=>({id:a.id,name:a.name,role:a.role||"",status:a.status})),
+    workstreams:groups.map(g=>({id:g.id,name:g.name})),
+    tasks:tasks.map(t=>({id:t.id,title:t.title,detail:(t.detail||"").slice(0,200),status:t.status,priority:t.priority||"normal",agentId:t.agentId||null,workstreamId:t.groupId||null}))};
+}
+const findAgent=v=>v&&(agent(v)||workers().find(a=>a.name.toLowerCase()===String(v).toLowerCase()));
+const findGroup=v=>v&&(groups.find(g=>g.id===v)||groups.find(g=>g.name.toLowerCase()===String(v).toLowerCase()));
+const S=(p,r)=>({type:"object",properties:p,required:r||[]});
+const tools=[
+  {name:"get_board",description:"Read every agent, workstream and task on the board right now.",inputSchema:S({}),execute:()=>boardSnapshot()},
+  {name:"create_task",description:"Create a task, optionally assigned to an agent and placed in a workstream. Assigning a queued task starts it running.",
+    inputSchema:S({title:{type:"string"},detail:{type:"string"},agent:{type:"string",description:"agent id or exact name"},workstream:{type:"string",description:"workstream id or exact name"},priority:{type:"string",enum:["high","normal","low"]},status:{type:"string",enum:["queued","running","review","done"]}},["title"]),
+    execute:i=>{const a=findAgent(i.agent),g=findGroup(i.workstream);
+      const t={id:uid(),created:Date.now(),updated:Date.now(),title:String(i.title).slice(0,140),detail:String(i.detail||"").slice(0,2000),priority:PR[i.priority]!=null?i.priority:"normal",status:COLS.some(c=>c[0]===i.status)?i.status:"queued",agentId:a?a.id:null,groupId:g?g.id:null,by:"manager"};
+      tasks.push(t);move(t,a?{agentId:a.id}:{});say("act",`Created "${t.title}"${a?" for "+a.name:""}`);return{ok:true,id:t.id}}},
+  {name:"update_task",description:"Change a task: reassign it, move it to another status or workstream, change priority, title or details.",
+    inputSchema:S({id:{type:"string"},title:{type:"string"},detail:{type:"string"},agent:{type:"string",description:"agent id or exact name, or 'none' to unassign"},workstream:{type:"string",description:"workstream id or exact name, or 'none'"},priority:{type:"string",enum:["high","normal","low"]},status:{type:"string",enum:["queued","running","review","done"]}},["id"]),
+    execute:i=>{const t=tasks.find(x=>x.id===i.id);if(!t)throw new Error("No task with that id");const ch={};
+      if(i.title)ch.title=String(i.title).slice(0,140);if(i.detail!=null)ch.detail=String(i.detail).slice(0,2000);
+      if(PR[i.priority]!=null)ch.priority=i.priority;if(COLS.some(c=>c[0]===i.status))ch.status=i.status;
+      if(i.agent){if(i.agent==="none")ch.agentId=null;else{const a=findAgent(i.agent);if(!a)throw new Error("No agent called "+i.agent);ch.agentId=a.id}}
+      if(i.workstream){if(i.workstream==="none")ch.groupId=null;else{const g=findGroup(i.workstream);if(!g)throw new Error("No workstream called "+i.workstream);ch.groupId=g.id}}
+      move(t,ch);say("act",`Updated "${t.title}"`);return{ok:true}}},
+  {name:"create_workstream",description:"Create a workstream (a project or area) to group tasks.",inputSchema:S({name:{type:"string"}},["name"]),
+    execute:i=>{const ex=findGroup(i.name);if(ex)return{ok:true,id:ex.id};const g={id:uid(),name:String(i.name).slice(0,40),created:Date.now(),updated:Date.now()};groups.push(g);put("groups",g);render();say("act",`New workstream "${g.name}"`);return{ok:true,id:g.id}}},
+  {name:"set_agent_status",description:"Set an agent's status.",inputSchema:S({agent:{type:"string"},status:{type:"string",enum:["online","busy","idle","offline"]}},["agent","status"]),
+    execute:i=>{const a=findAgent(i.agent);if(!a)throw new Error("No agent called "+i.agent);a.status=SNAME[i.status]?i.status:a.status;a.updated=Date.now();put("agents",a);render();return{ok:true}}}
+];
+function addRunTool(){if(tools.some(t=>t.name==="run_task"))return;
+  tools.push({name:"run_task",description:"Start a real Claude Code session on the person's PC to do a task. Only when the person asks for work to actually be done or built. mode 'plan' only reads and plans; 'acceptEdits' may edit files in the folder.",
+    inputSchema:S({id:{type:"string"},mode:{type:"string",enum:["plan","acceptEdits"]},folder:{type:"string",description:"folder to work in, e.g. ~/projects/app; defaults to the last one used"}},["id"]),
+    execute:async i=>{const t=tasks.find(x=>x.id===i.id);if(!t)throw new Error("No task with that id");let cwd=i.folder;if(!cwd){try{cwd=localStorage.getItem("hq-cwd")||"~"}catch(e){cwd="~"}}
+      const r=await runTask(t,{cwd,mode:i.mode});say("act",`Started Claude Code on "${t.title}"`);return r}});
+  tools.push(
+   {name:"launch_session",description:"Start a brand-new Claude Code session on the person's PC with a prompt. Use for work that doesn't belong to a board task. A prompt starting with / runs that slash command.",
+    inputSchema:S({prompt:{type:"string"},folder:{type:"string"},mode:{type:"string",enum:["plan","acceptEdits"]},subagent:{type:"string"}},["prompt"]),
+    execute:async i=>{let cwd=i.folder;if(!cwd){try{cwd=localStorage.getItem("hq-cwd")||"~"}catch(e){cwd="~"}}const r=await launch(i.prompt,{cwd,mode:i.mode,agent:i.subagent});say("act",`Launched a session: ${r.title}`);return{ok:true,folder:r.cwd}}},
+   {name:"list_sessions",description:"List the most recent Claude Code sessions on the person's PC, and the sessions launched from this page.",inputSchema:S({}),
+    execute:()=>({sessions:sessions.slice(0,20).map(x=>({id:x.id,title:x.title,folder:x.cwd,lastActive:new Date(x.mtime).toISOString(),lastReply:x.last.slice(0,160)})),launched:runs.slice(0,8).map(r=>({title:r.title,state:r.state,result:(r.result||"").slice(0,300)}))})},
+   {name:"continue_session",description:"Send a follow-up message to an existing Claude Code session on the PC and wait for its reply.",inputSchema:S({id:{type:"string"},message:{type:"string"},mode:{type:"string",enum:["plan","acceptEdits"]}},["id","message"]),
+    execute:i=>new Promise((res,rej)=>{const x=sessions.find(y=>y.id===i.id);if(!x||!/^[0-9a-f-]{36}$/i.test(x.id))return rej(new Error("No session with that id"));
+      homeOr(x.cwd).then(cwd=>{let out="";say("act",`Sent to session: ${x.title}`);spawnClaude(["--resume",x.id,"--permission-mode",i.mode==="acceptEdits"?"acceptEdits":"plan"],cwd,String(i.message),l=>{out+=l},(code,sid,result)=>{scanSessions();res({ok:code===0,reply:(result||out).slice(-1500)})})},rej)})},
+   {name:"list_library",description:"List the person's saved prompts, slash commands and subagents.",inputSchema:S({}),execute:()=>({prompts:prompts.map(p=>({name:p.name,text:p.text.slice(0,300)})),commands:cmds.map(c=>"/"+c.name),subagents:subs.map(a=>a.name)})});
+  SYSX="\nYou are running inside the installed desktop app, so run_task can start real Claude Code sessions on the person's PC. Use it when the person asks for something to be done or built, after creating the task. You can also launch_session for one-off work, list_sessions, continue_session to follow up in an existing session, and list_library for their saved prompts, slash commands and subagents. Default to mode 'plan' unless they asked for changes to files. Tell them which folder it runs in.";}
+let SYSX="\nYou only organize this board here: you cannot run the work in this view. If the person wants work actually done, tell them to open the command center in the installed desktop app, where tasks can start real Claude Code sessions.";
+const SYS=`You are the floor manager of an operations floor of AI agents, shown on the person's command-center page. The person talks to you directly. Your job: turn what they ask into clear tasks, delegate each to the best-suited agent by role and current load, group related tasks into workstreams, move tasks along when told, and report who is doing what.
+Rules: call get_board first. Use the tools to make changes; never claim a change you did not make with a tool. Prefer existing agents and workstreams; don't create duplicates. Keep tasks concrete (a verb and an outcome, under 80 characters) with useful detail. Don't overload one agent when others are idle. Never delete anything. Reply in short plain sentences, no markdown headings, and end by summarizing what you changed.`;
+async function send(text){
+  if(busy||!text.trim())return;const s=await window.claude?.use?.("sample").catch(()=>null);
+  say("user",text.trim());
+  if(!s){say("fm","I can't reach Claude from this view. Open the page while signed in to claude.ai (or in the desktop app) to talk to me.");return}
+  busy=true;liveText="";renderChat();$("#csend").disabled=true;
+  const hist=[...chat].filter(m=>m.role!=="act").sort((a,b)=>a.at-b.at).slice(-16).map(m=>({role:m.role==="user"?"user":"assistant",content:m.text}));
+  while(hist.length&&hist[0].role!=="user")hist.shift();
+  hist[0]={role:"user",content:SYS+SYSX+"\n\nToday is "+new Date().toDateString()+".\n\n"+hist[0].content};
+  try{
+    const r=await s(hist,{tools,cache:false,onText:({text})=>{liveText=text;const l=$("#live");if(l)l.textContent=text;$("#chat").scrollTop=$("#chat").scrollHeight}});
+    busy=false;say("fm",r.text||"Done.");
+  }catch(e){busy=false;say("fm",e&&e.code==="rate_limited"?"I'm being rate limited. Give me a minute and try again.":e&&e.code==="not_granted"?"I need your permission to use Claude on this page. Send again and allow it when asked.":"Something went wrong: "+(e&&e.message||e))}
+  $("#csend").disabled=false;render();
+}
+$("#cf").addEventListener("submit",e=>{e.preventDefault();const v=$("#cin").value;$("#cin").value="";send(v)});
+const SUG=["What is everyone working on?","Hand out the queued tasks","Organize the board into workstreams","What needs my review?"];
+$("#sugs").innerHTML=SUG.map(s=>`<button type="button">${esc(s)}</button>`).join("");
+$("#sugs").addEventListener("click",e=>{const b=e.target.closest("button");if(b)send(b.textContent)});
+
+/* Claude Code runner (installed desktop app only) */
+let dk=null,instState="unavailable";const procs={};
+function showRun(t){
+  const box=$("#runBox");box.hidden=!t;if(!t)return;
+  const r=t.run,live=!!procs[t.id];
+  $("#rOut").hidden=!r;$("#rOut").textContent=r?(r.output||"")+(r.state==="running"&&!live?"\n(Running in the desktop app.)":""):"";
+  if(r)$("#rOut").scrollTop=1e9;
+  const can=!!(dk&&dk.childProcess);
+  $("#runCtl").hidden=!can||live;$("#rGo").hidden=!can||live;$("#rStop").hidden=!live;
+  $("#runNote").textContent=can?"Starts a real Claude Code session on your PC for this task. Its progress shows here and the task moves to Review when it finishes."
+    :"Runs a real Claude Code session on your PC. Open this page in the installed desktop app to run it"+(instState==="available"?": press Install as app at the top first.":".");
+  try{$("#rCwd").value=localStorage.getItem("hq-cwd")||"~"}catch(e){$("#rCwd").value="~"}
+}
+function prompt4(t){return `You were given this task from the person's agent command center.\n\nTask: ${t.title}\n\nDetails: ${t.detail||"(none)"}\n\nDo the task in the current folder. When you finish, reply with a short summary of what you did and anything the person needs to check.`}
+async function runTask(t,opt){
+  if(!dk||!dk.childProcess)throw new Error("Claude Code can only be started from the installed desktop app");
+  if(procs[t.id])return{ok:true,already:true};
+  if(Object.keys(procs).length>=3)throw new Error("Three Claude Code sessions are already running. Wait for one to finish.");
+  let cwd=(opt&&opt.cwd||"~").trim()||"~";
+  if(cwd==="~"||cwd.startsWith("~/")||cwd.startsWith("~\\")){const h=await dk.os.homedir();cwd=h+cwd.slice(1)}
+  const mode=opt&&opt.mode==="acceptEdits"?"acceptEdits":"plan";
+  let out="",last=0;
+  const save=(state,force)=>{const cur=tasks.find(x=>x.id===t.id)||t;cur.run={state,mode,cwd,output:out.slice(-8000),startedAt:cur.run&&cur.run.state==="running"?cur.run.startedAt:Date.now(),endedAt:state==="running"?null:Date.now()};
+    cur.updated=Date.now();if(force||Date.now()-last>2500){last=Date.now();put("tasks",cur)}render();if(editT&&editT.id===cur.id&&$("#dT").open){$("#rOut").hidden=false;$("#rOut").textContent=out.slice(-8000);$("#rOut").scrollTop=1e9}};
+  const log=x=>{out+=x;save("running")};
+  out=`$ claude -p --permission-mode ${mode}   (in ${cwd})\n`;
+  const p=dk.childProcess.spawn("claude",["-p","--permission-mode",mode,"--output-format","stream-json","--verbose"],{cwd,shell:true});
+  procs[t.id]=p;
+  const cur=tasks.find(x=>x.id===t.id)||t;cur.status="running";save("running",true);
+  let buf="",result="";
+  p.stdout.on("data",ch=>{buf+=ch;let i;while((i=buf.indexOf("\n"))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line)continue;
+    try{const m=JSON.parse(line);
+      if(m.type==="assistant"&&m.message&&Array.isArray(m.message.content))for(const c of m.message.content){if(c.type==="text"&&c.text)log(c.text+"\n");else if(c.type==="tool_use")log("→ "+c.name+"\n")}
+      else if(m.type==="result"){result=m.result||"";if(m.is_error)log("Error: "+(m.result||m.subtype)+"\n")}
+    }catch(e){log(line+"\n")}}});
+  p.stderr.on("data",ch=>log(ch));
+  p.on("error",e=>{log("Couldn't start Claude Code: "+e.message+"\nMake sure Claude Code is installed and the claude command works in a terminal.\n")});
+  p.on("exit",code=>{delete procs[t.id];const c=tasks.find(x=>x.id===t.id)||t;const ok=code===0;
+    out+=ok?"\nFinished.\n":`\nStopped (exit code ${code}).\n`;c.status=ok?"review":"queued";
+    if(ok&&result&&!(c.detail||"").includes("Claude Code result:"))c.detail=((c.detail||"")+"\n\nClaude Code result: "+result).slice(0,2000);
+    save(ok?"done":"failed",true);showRun(c);
+    dk.notification&&dk.notification.show({body:(ok?"Finished: ":"Stopped: ")+c.title.slice(0,200)}).catch(()=>{})});
+  p.stdin.write(prompt4(t)).then(()=>p.stdin.end()).catch(()=>{});
+  return{ok:true};
+}
+$("#rGo").onclick=()=>{if(!editT)return;const cwd=$("#rCwd").value,mode=$("#rMode").value;try{localStorage.setItem("hq-cwd",cwd)}catch(e){}
+  runTask(tasks.find(x=>x.id===editT.id)||editT,{cwd,mode}).then(()=>showRun(tasks.find(x=>x.id===editT.id)),e=>{$("#runNote").textContent=e.message})};
+$("#rStop").onclick=()=>{const p=editT&&procs[editT.id];if(p)p.kill().catch(()=>{})};
+
+/* local Claude Code sessions (desktop app, full access) */
+let sessions=[],sCur=null,sProc=null,scanning=false;
+const rel=ms=>{const m=Math.round((Date.now()-ms)/60000);return m<1?"just now":m<60?m+" min ago":m<1440?Math.round(m/60)+" h ago":Math.round(m/1440)+" d ago"};
+async function scanSessions(){
+  if(!dk||!dk.fs||scanning)return;scanning=true;$("#sHint").textContent="Reading your Claude Code sessions…";
+  try{
+    const home=await dk.os.homedir(),sep=home.includes("\\")?"\\":"/",base=home+sep+".claude"+sep+"projects";
+    if(!await dk.fs.exists(base)){$("#sHint").textContent="No Claude Code sessions found yet in "+base+".";scanning=false;return}
+    const files=[];
+    for(const d of await dk.fs.readdir(base)){if(!d.isDirectory)continue;const dir=base+sep+d.name;
+      for(const f of await dk.fs.readdir(dir).catch(()=>[])){if(!f.isFile||!f.name.endsWith(".jsonl"))continue;const id=f.name.slice(0,-6);if(!/^[0-9a-f-]{36}$/i.test(id))continue;
+        const st=await dk.fs.stat(dir+sep+f.name).catch(()=>null);if(st)files.push({id,path:dir+sep+f.name,dir:d.name,mtime:st.mtimeMs,size:st.size})}}
+    files.sort((a,b)=>b.mtime-a.mtime);
+    const out=[];
+    for(const f of files.slice(0,40)){
+      let title="",cwd="",last="",n=0,summary="";
+      if(f.size<6e6){const txt=await dk.fs.readFile(f.path,"utf8").catch(()=>"");
+        for(const line of txt.split("\n")){if(!line)continue;let m;try{m=JSON.parse(line)}catch(e){continue}
+          if(m.type==="summary"&&m.summary)summary=m.summary;
+          if(m.cwd&&!cwd)cwd=m.cwd;
+          if(m.type==="user"&&m.message&&!m.isMeta){const c=m.message.content;const t=typeof c==="string"?c:Array.isArray(c)?(c.find(x=>x.type==="text")||{}).text||"":"";
+            if(t&&!t.startsWith("<")){n++;if(!title)title=t}}
+          if(m.type==="assistant"&&m.message&&Array.isArray(m.message.content)){const t=m.message.content.filter(x=>x.type==="text").map(x=>x.text).join(" ");if(t)last=t}}}
+      out.push({id:f.id,title:(summary||title||"Session in "+f.dir).replace(/\s+/g," ").slice(0,120),cwd:cwd||"",last:last.replace(/\s+/g," ").slice(0,240),n,mtime:f.mtime})}
+    sessions=out;renderSessions();
+    $("#sHint").textContent=`${files.length} Claude Code session${files.length===1?"":"s"} on this PC. Showing the ${out.length} most recent. Continue one, or open it in a terminal.`;
+    if($("#sAuto").checked)syncSessions();
+    scanDefs().catch(()=>{});
+  }catch(e){$("#sHint").textContent=e.message&&e.message.startsWith("EPERM")?"The app needs full access to read your sessions. Press Allow full access.":"Couldn't read your sessions: "+e.message;$("#sAccess").hidden=false}
+  scanning=false;
+}
+function renderSessions(){
+  $("#slist").innerHTML=sessions.map(x=>{const live=Date.now()-x.mtime<10*60000;return `<div class="si"><b>${esc(x.title)}</b>
+    <small>${live?'<span class="live">Active now</span> · ':""}${esc(rel(x.mtime))} · ${x.n} message${x.n===1?"":"s"}${x.cwd?" · "+esc(x.cwd):""}</small>
+    ${x.last?`<p>${esc(x.last)}</p>`:""}
+    <div class="dbtn"><button type="button" class="pri" data-sc="${esc(x.id)}">Continue</button><button type="button" data-st="${esc(x.id)}">Open in terminal</button></div></div>`}).join("");
+}
+function syncSessions(){
+  let ag=agent("cc-pc");
+  if(!ag){ag={id:"cc-pc",name:"Claude Code (this PC)",role:"Your local Claude Code sessions, synced",status:"online",color:"steel",src:"claude",created:5,updated:Date.now()};agents.push(ag);put("agents",ag)}
+  const busyNow=sessions.some(x=>Date.now()-x.mtime<10*60000);const want=busyNow?"busy":"online";if(ag.status!==want){ag.status=want;ag.updated=Date.now();put("agents",ag)}
+  for(const x of sessions.slice(0,25)){const id="cc-"+x.id,live=Date.now()-x.mtime<10*60000,ex=tasks.find(t=>t.id===id);
+    const status=live?"running":(ex&&ex.status!=="running"?ex.status:"done");
+    const detail=`Claude Code session on this PC${x.cwd?" in "+x.cwd:""}. ${x.n} messages, last active ${new Date(x.mtime).toLocaleString()}.${x.last?"\n\nLast reply: "+x.last:""}`;
+    if(ex&&ex.title===x.title&&ex.status===status&&ex.detail===detail)continue;
+    const t={...(ex||{id,created:x.mtime,priority:"normal",groupId:null}),title:x.title,detail,status,agentId:"cc-pc",src:"claude",session:x.id,updated:x.mtime};
+    if(ex)tasks=tasks.map(y=>y.id===id?t:y);else tasks.push(t);put("tasks",t)}
+  render();
+}
+function openSession(id){sCur=sessions.find(x=>x.id===id);if(!sCur)return;
+  $("#sH").textContent=sCur.title;$("#sMeta").textContent=(sCur.cwd||"")+" · last active "+rel(sCur.mtime);$("#sMsg").value="";$("#sOut").hidden=true;$("#sOut").textContent="";
+  $("#sGo").hidden=!!sProc;$("#sStop").hidden=!sProc;$("#sTerm").hidden=false;$("#dS").showModal();$("#sMsg").focus()}
+async function homeOr(c){return c||await dk.os.homedir()}
+async function openTerm(x){if(!x)return;const cwd=await homeOr(x.cwd);const plat=await dk.os.platform();
+  if(plat==="win32")await dk.childProcess.exec(`start "Claude Code" cmd /k claude --resume ${x.id}`,{cwd});
+  else if(plat==="darwin")await dk.childProcess.exec(`osascript -e 'tell application "Terminal" to do script "cd \\"${cwd.replace(/["\\$`]/g,"")}\\" && claude --resume ${x.id}"'`);
+  else throw new Error("Open a terminal and run: claude --resume "+x.id)}
+$("#fS").addEventListener("submit",async e=>{e.preventDefault();const msg=$("#sMsg").value.trim();if(!msg||!sCur||sProc)return;
+  const x=sCur,mode=$("#sMode").value==="acceptEdits"?"acceptEdits":"plan",cwd=await homeOr(x.cwd);
+  let out=`$ claude -p --resume ${x.id} --permission-mode ${mode}\n`,buf="";const show=()=>{$("#sOut").hidden=false;$("#sOut").textContent=out.slice(-12000);$("#sOut").scrollTop=1e9};show();
+  const p=dk.childProcess.spawn("claude",["-p","--resume",x.id,"--permission-mode",mode,"--output-format","stream-json","--verbose"],{cwd,shell:true});sProc=p;$("#sGo").hidden=true;$("#sStop").hidden=false;
+  p.stdout.on("data",ch=>{buf+=ch;let i;while((i=buf.indexOf("\n"))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line)continue;
+    try{const m=JSON.parse(line);if(m.type==="assistant"&&m.message&&Array.isArray(m.message.content))for(const c of m.message.content){if(c.type==="text"&&c.text)out+=c.text+"\n";else if(c.type==="tool_use")out+="→ "+c.name+"\n"}
+      else if(m.type==="result"&&m.is_error)out+="Error: "+(m.result||m.subtype)+"\n"}catch(err){out+=line+"\n"}}show()});
+  p.stderr.on("data",ch=>{out+=ch;show()});
+  p.on("error",er=>{out+="Couldn't start Claude Code: "+er.message+"\n";show()});
+  p.on("exit",code=>{sProc=null;out+=code===0?"\nDone.\n":`\nStopped (exit code ${code}).\n`;show();$("#sGo").hidden=false;$("#sStop").hidden=true;$("#sMsg").value="";
+    dk.notification&&dk.notification.show({body:"Claude Code replied: "+x.title.slice(0,200)}).catch(()=>{});scanSessions()});
+  p.stdin.write(msg).then(()=>p.stdin.end()).catch(()=>{});
+});
+$("#sStop").onclick=()=>{sProc&&sProc.kill().catch(()=>{})};
+$("#sX").onclick=()=>$("#dS").close();
+$("#sTerm").onclick=()=>openTerm(sCur).catch(e=>{$("#sOut").hidden=false;$("#sOut").textContent=e.message});
+$("#slist").addEventListener("click",e=>{const c=e.target.closest("[data-sc]");if(c)return openSession(c.dataset.sc);
+  const t=e.target.closest("[data-st]");if(t)openTerm(sessions.find(x=>x.id===t.dataset.st)).catch(er=>{$("#sHint").textContent=er.message})});
+$("#sScan").onclick=()=>scanSessions();
+$("#sAccess").onclick=()=>dk.permissions.request(["full-access","notifications"]).then(r=>{if(r["full-access"]==="granted"){$("#sAccess").hidden=true;scanSessions()}else if(r["full-access"]==="denied")dk.permissions.manage().catch(()=>{})}).catch(e=>{$("#sHint").textContent=e.message});
+$("#sAuto").onchange=()=>{try{localStorage.setItem("hq-sauto",$("#sAuto").checked?"1":"0")}catch(e){};if($("#sAuto").checked)syncSessions()};
+async function startSessions(){
+  try{$("#sAuto").checked=localStorage.getItem("hq-sauto")!=="0"}catch(e){}
+  $("#sAutoL").hidden=false;$("#sScan").hidden=false;$("#lHint").textContent="Start a new Claude Code session on your PC. It shows its progress below and joins your sessions list when it finishes.";
+  const st=await dk.permissions.state("full-access").catch(()=>"unavailable");
+  if(st==="granted"){scanSessions()}else{$("#sAccess").hidden=false;$("#sHint").textContent=st==="unavailable"?"Full access isn't available in this window yet. Try again in a moment, or reopen the app.":"Press Allow full access so the app can read and continue your Claude Code sessions."}
+  setInterval(()=>{if(document.visibilityState==="visible")scanSessions()},120000);
+}
+
+/* launch console, prompt library, commands, subagents */
+let prompts=[],cmds=[],subs=[],lib="prompts",editP=null;const runs=[];
+function spawnClaude(args,cwd,input,onLine,onExit){
+  const p=dk.childProcess.spawn("claude",["-p",...args,"--output-format","stream-json","--verbose"],{cwd,shell:true});let buf="",sid="",result="";
+  p.stdout.on("data",ch=>{buf+=ch;let i;while((i=buf.indexOf("\n"))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line)continue;
+    try{const m=JSON.parse(line);if(m.session_id)sid=m.session_id;
+      if(m.type==="assistant"&&m.message&&Array.isArray(m.message.content))for(const c of m.message.content){if(c.type==="text"&&c.text)onLine(c.text+"\n");else if(c.type==="tool_use")onLine("→ "+c.name+"\n")}
+      else if(m.type==="result"){result=m.result||"";if(m.is_error)onLine("Error: "+(m.result||m.subtype)+"\n")}}catch(e){onLine(line+"\n")}}});
+  p.stderr.on("data",onLine);p.on("error",e=>onLine("Couldn't start Claude Code: "+e.message+"\nCheck that the claude command works in a terminal.\n"));
+  p.on("exit",code=>onExit(code,sid,result));p.stdin.write(input).then(()=>p.stdin.end()).catch(()=>{});return p}
+async function launch(prompt,opt){
+  if(!dk||!dk.childProcess)throw new Error("New sessions can only be launched from the installed desktop app");
+  prompt=String(prompt||"").trim();if(!prompt)throw new Error("Write a prompt first");
+  if(runs.filter(r=>r.state==="running").length>=3)throw new Error("Three sessions are already running. Wait for one to finish.");
+  let cwd=(opt.cwd||"~").trim()||"~";if(cwd==="~"||/^~[\\/]/.test(cwd)){cwd=(await dk.os.homedir())+cwd.slice(1)}
+  const mode=opt.mode==="acceptEdits"?"acceptEdits":"plan";
+  const sub=opt.agent&&subs.find(a=>a.name===opt.agent);
+  const input=sub&&!prompt.startsWith("/")?`Use the ${sub.name} subagent for this.\n\n${prompt}`:prompt;
+  const r={id:uid(),title:prompt.replace(/\s+/g," ").slice(0,90),cwd,state:"running",out:`$ claude -p --permission-mode ${mode}   (in ${cwd})\n`,sid:""};runs.unshift(r);renderRuns(r.id);
+  r.p=spawnClaude(["--permission-mode",mode],cwd,input,x=>{r.out+=x;updRun(r)},(code,sid,result)=>{r.state=code===0?"done":"failed";r.sid=sid;r.result=result;r.out+=code===0?"\nDone.\n":`\nStopped (exit code ${code}).\n`;delete r.p;renderRuns();
+    dk.notification&&dk.notification.show({body:(code===0?"Session finished: ":"Session stopped: ")+r.title.slice(0,200)}).catch(()=>{});setTimeout(scanSessions,800)});
+  return r;
+}
+function renderRuns(openId){const open=new Set([...document.querySelectorAll(".run[open]")].map(d=>d.dataset.r));if(openId)open.add(openId);
+  $("#runs").innerHTML=runs.slice(0,8).map(r=>`<details class="run" data-r="${r.id}"${open.has(r.id)?" open":""}><summary><span class="rchip ${r.state}">${r.state==="running"?"Running":r.state==="done"?"Done":"Stopped"}</span><b>${esc(r.title)}</b>${r.state==="running"?`<button type="button" data-kill="${r.id}">Stop</button>`:""}</summary><pre class="runout">${esc(r.out.slice(-12000))}</pre></details>`).join("")}
+function updRun(r){const el=document.querySelector(`.run[data-r="${r.id}"] pre`);if(el){el.textContent=r.out.slice(-12000);el.scrollTop=1e9}}
+$("#runs").addEventListener("click",e=>{const k=e.target.closest("[data-kill]");if(k){e.preventDefault();const r=runs.find(x=>x.id===k.dataset.kill);r&&r.p&&r.p.kill().catch(()=>{})}});
+$("#lf").addEventListener("submit",e=>{e.preventDefault();const cwd=$("#lCwd").value;try{localStorage.setItem("hq-cwd",cwd||"~")}catch(er){}
+  launch($("#lPrompt").value,{cwd,mode:$("#lMode").value,agent:$("#lAgent").value}).then(()=>{$("#lPrompt").value=""},er=>{$("#lHint").textContent=er.message})});
+try{$("#lCwd").value=localStorage.getItem("hq-cwd")||"~"}catch(e){}
+/* prompts */
+function openPrompt(p,text){editP=p||null;$("#pH").textContent=p?"Edit prompt":"Save prompt";$("#pDel").hidden=!p;$("#pAsk").hidden=true;
+  $("#pName").value=p?p.name:(text||"").replace(/\s+/g," ").slice(0,40);$("#pText").value=p?p.text:text||"";$("#dP").showModal();$("#pName").focus()}
+$("#lSave").onclick=()=>openPrompt(null,$("#lPrompt").value);
+$("#pf").addEventListener("submit",e=>{const name=$("#pName").value.trim(),text=$("#pText").value.trim();if(!name||!text){e.preventDefault();return}
+  const p=editP?{...editP,name,text,updated:Date.now()}:{id:uid(),name,text,created:Date.now(),updated:Date.now()};
+  prompts=editP?prompts.map(x=>x.id===p.id?p:x):[...prompts,p];put("prompts",p);lib="prompts";renderLib()});
+$("#pX").onclick=()=>$("#dP").close();
+$("#pDel").onclick=()=>{if($("#pAsk").hidden){$("#pAsk").hidden=false;return}prompts=prompts.filter(x=>x.id!==editP.id);del("prompts",editP.id);$("#dP").close();renderLib()};
+function renderLib(){
+  document.querySelectorAll("[data-lib]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.lib===lib));
+  const app=!!(dk&&dk.fs);let h="";
+  if(lib==="prompts")h=`<button type="button" id="pNew">+ New prompt</button>`+prompts.map(p=>`<div class="li"><div><b>${esc(p.name)}</b><small>${esc(p.text.slice(0,140))}</small></div><button type="button" data-use="${esc(p.id)}">Use</button><button type="button" data-ask="${esc(p.id)}">Floor manager</button><button type="button" data-pe="${esc(p.id)}">Edit</button></div>`).join("");
+  else if(!app)h='<div class="empty">Open the command center in the installed desktop app to see these from your PC.</div>';
+  else if(lib==="commands")h=cmds.map((c,i)=>`<div class="li"><div><b>/${esc(c.name)}</b><small>${esc(c.desc||c.where)}</small></div><button type="button" data-cmd="${i}">Use</button></div>`).join("")||'<div class="empty">No custom slash commands found in ~/.claude/commands or this folder\'s .claude/commands.</div>';
+  else h=subs.map((a,i)=>`<div class="li"><div><b>${esc(a.name)}</b><small>${esc(a.desc||a.where)}</small></div><button type="button" data-sub="${i}">Use</button></div>`).join("")||'<div class="empty">No subagents found in ~/.claude/agents or this folder\'s .claude/agents.</div>';
+  $("#libList").innerHTML=h;
+  $("#lAgent").innerHTML='<option value="">None</option>'+subs.map(a=>`<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("");
+}
+document.querySelectorAll("[data-lib]").forEach(b=>b.onclick=()=>{lib=b.dataset.lib;renderLib()});
+$("#libList").addEventListener("click",e=>{const g=x=>e.target.closest(x);let b;
+  if(g("#pNew"))return openPrompt();
+  if(b=g("[data-use]")){const p=prompts.find(x=>x.id===b.dataset.use);if(p){$("#lPrompt").value=p.text;$("#lPrompt").focus()}return}
+  if(b=g("[data-ask]")){const p=prompts.find(x=>x.id===b.dataset.ask);if(p){$("#mgrPanel").scrollIntoView({behavior:"smooth",block:"center"});send(p.text)}return}
+  if(b=g("[data-pe]"))return openPrompt(prompts.find(x=>x.id===b.dataset.pe));
+  if(b=g("[data-cmd]")){const c=cmds[+b.dataset.cmd];$("#lPrompt").value="/"+c.name+" ";$("#lPrompt").focus();return}
+  if(b=g("[data-sub]")){$("#lAgent").value=subs[+b.dataset.sub].name;$("#lPrompt").focus()}});
+const fm=t=>{const m=/^---\s*\n([\s\S]*?)\n---/.exec(t);const o={};if(m)for(const l of m[1].split("\n")){const k=/^(\w[\w-]*):\s*(.*)$/.exec(l);if(k)o[k[1]]=k[2].replace(/^["']|["']$/g,"")}
+  if(!o.description){const b=t.replace(/^---[\s\S]*?\n---/,"").trim().split("\n").find(x=>x.trim());o.description=b?b.replace(/^#+\s*/,"").slice(0,140):""}return o};
+async function scanDefs(){
+  if(!dk||!dk.fs)return;const home=await dk.os.homedir(),sep=home.includes("\\")?"\\":"/";
+  let cwd=$("#lCwd").value.trim()||"~";if(cwd==="~"||/^~[\\/]/.test(cwd))cwd=home+cwd.slice(1);
+  const read=async(dir,where,nest)=>{const out=[];const walk=async(d,pre)=>{for(const f of await dk.fs.readdir(d).catch(()=>[])){
+    if(f.isDirectory&&nest)await walk(d+sep+f.name,pre+f.name+":");else if(f.isFile&&f.name.endsWith(".md")){const t=await dk.fs.readFile(d+sep+f.name,"utf8").catch(()=>"");const o=fm(t);out.push({name:o.name&&!nest?o.name:pre+f.name.slice(0,-3),desc:o.description,where})}}};await walk(dir,"");return out};
+  cmds=[...await read(home+sep+".claude"+sep+"commands","Your commands",true),...(cwd!==home?await read(cwd+sep+".claude"+sep+"commands","This folder's commands",true):[])];
+  subs=[...await read(home+sep+".claude"+sep+"agents","Your subagents",false),...(cwd!==home?await read(cwd+sep+".claude"+sep+"agents","This folder's subagents",false):[])];
+  renderLib();
+}
+$("#lCwd").addEventListener("change",()=>{scanDefs().catch(()=>{})});
+
+/* start all agents: run every open assigned task through Claude Code, three at a time */
+const queue=[];
+function runnable(){return tasks.filter(t=>(t.status==="queued"||t.status==="running")&&t.agentId&&!(agent(t.agentId)||{}).manager&&t.src!=="claude"&&!procs[t.id]&&!(t.run&&t.run.state==="running")&&!queue.includes(t.id))}
+function pump(){while(queue.length&&Object.keys(procs).length<3){const id=queue.shift(),t=tasks.find(x=>x.id===id);if(!t)continue;
+  let cwd="~",mode="plan";try{cwd=localStorage.getItem("hq-cwd")||"~"}catch(e){}mode=$("#lMode").value;
+  runTask(t,{cwd,mode}).catch(e=>say("act",`Couldn't start "${t.title}": ${e.message}`))}
+  $("#runAll").textContent=queue.length?`Starting… ${queue.length} waiting`:"Start all agents"}
+$("#runAll").onclick=()=>{const list=runnable();if(!list.length){$("#runAll").textContent="No open tasks to run";setTimeout(()=>$("#runAll").textContent="Start all agents",2500);return}
+  list.sort((a,b)=>PR[a.priority]-PR[b.priority]).forEach(t=>queue.push(t.id));pump()};
+setInterval(()=>{if(queue.length)pump()},3000);
+
+/* voice input */
+let dict=null,dictBase="";
+(async()=>{try{dict=window.claude&&await window.claude.use("dictation")}catch(e){}if(!dict)return;
+  const m=$("#mic");m.hidden=false;
+  dict.onPartial(({text})=>{$("#cin").value=(dictBase+" "+text).trim()});
+  dict.onFinal(({text})=>{dictBase=(dictBase+" "+text).trim();$("#cin").value=dictBase});
+  dict.onState(({state})=>{const on=state==="listening";m.classList.toggle("on",on);m.setAttribute("aria-pressed",on);if(!on){$("#cin").placeholder="e.g. Plan a launch for my app and split it across the team"}else $("#cin").placeholder="Listening…"});
+})();
+$("#mic").onclick=()=>{if(!dict)return;if($("#mic").classList.contains("on")){dict.stop().catch(()=>{});return}
+  dictBase=$("#cin").value.trim();dict.start().catch(e=>{if(e&&e.code==="not_granted"){$("#mic").hidden=true}})};
+
+/* desktop app */
+function drawIcon(){const c=document.createElement("canvas");c.width=c.height=256;const g=c.getContext("2d");
+  g.fillStyle="#080d10";g.beginPath();g.roundRect(0,0,256,256,56);g.fill();
+  g.strokeStyle="#1f3038";g.lineWidth=3;for(let i=40;i<256;i+=36){g.beginPath();g.moveTo(i,150);g.lineTo(128+(i-128)*1.8,256);g.stroke()}
+  g.fillStyle="#111c22";g.beginPath();g.moveTo(40,150);g.lineTo(128,116);g.lineTo(216,150);g.lineTo(128,184);g.closePath();g.fill();
+  g.fillStyle="#5fd4ff";g.beginPath();g.moveTo(84,72);g.lineTo(160,46);g.lineTo(160,104);g.lineTo(84,130);g.closePath();g.fill();
+  g.fillStyle="#ff6e4d";g.beginPath();g.arc(190,82,20,0,7);g.fill();return c.toDataURL("image/png")}
+(async()=>{try{
+  const d=window.claude&&await window.claude.use("desktop");if(!d)return;
+  if(d.app&&d.app.dock){dk=d;$("#runAll").hidden=false;d.app.dock.setIcon(drawIcon()).catch(()=>{});addRunTool();startSessions();return}
+  const b=$("#inst");
+  const offer=s=>{if(s==="opened"||s==="cancelled")return;const open=s==="installed"&&d.install.open;
+    if(open||s==="available"){b.hidden=false;b.textContent=open?"Open app":"Install as app";b.onclick=()=>d.install[open?"open":"request"]().then(offer,()=>{})}else b.hidden=true};
+  instState=await d.install.state();offer(instState);
+}catch(e){}})();
+
+/* boot */
+lsLoad();render();renderLib();
+const timer=setTimeout(()=>{if(!loaded){loaded=true;render()}},10000);
+(async()=>{
+  try{
+    const c=window.claude&&await window.claude.use("db");
+    if(!c){loaded=true;clearTimeout(timer);render();return}
+    db=c;const got={};
+    const sub=(name,fn)=>db.collection(name).onSnapshot(s=>{mode="db";fn(s.docs.map(d=>({...d.data()})));got[name]=1;if(got.agents&&got.tasks&&!loaded){loaded=true;clearTimeout(timer)}if(!busy||name!=="chat")render()},err);
+    sub("agents",d=>{agents=d.sort((a,b)=>(a.created||0)-(b.created||0))});
+    sub("tasks",d=>{tasks=d});
+    sub("groups",d=>{groups=d.sort((a,b)=>(a.created||0)-(b.created||0))});
+    sub("chat",d=>{chat=d.sort((a,b)=>a.at-b.at)});
+    sub("prompts",d=>{prompts=d.sort((a,b)=>(a.created||0)-(b.created||0));renderLib()});
+  }catch(e){loaded=true;clearTimeout(timer);render()}
+})();
+}
+</script>
+</body>
+</html>
