@@ -728,7 +728,7 @@ async function send(text){
   }catch(e){busy=false;say("fm",e&&e.code==="rate_limited"?"I'm being rate limited. Give me a minute and try again.":e&&e.code==="not_granted"?"I need your permission to use Claude on this page. Send again and allow it when asked.":"Something went wrong: "+(e&&e.message||e))}
   $("#csend").disabled=false;render();
 }
-$("#cf").addEventListener("submit",e=>{e.preventDefault();const v=$("#cin").value;$("#cin").value="";if(v.trim())openDock();send(v)});
+$("#cf").addEventListener("submit",e=>{e.preventDefault();if(vtOn&&dk&&dk.childProcess){vtOn=false;micState(false);dk.childProcess.spawn("powershell.exe",["-NoProfile","-NonInteractive","-WindowStyle","Hidden","-Command",WIN_H])}const v=$("#cin").value;$("#cin").value="";if(v.trim())openDock();send(v)});
 const SUG=["What is everyone working on?","What needs my review?"];
 $("#sugs").innerHTML=SUG.map(s=>`<button type="button">${esc(s)}</button>`).join("");
 $("#sugs").addEventListener("click",e=>{const b=e.target.closest("button");if(b){openDock();send(b.textContent)}});
@@ -1141,6 +1141,13 @@ function micState(on){const m=$("#mic");m.classList.toggle("on",on);m.setAttribu
   dict.onState(({state})=>micState(state==="listening"));
 })();
 const WIN_SPEECH=`$ErrorActionPreference='Stop';Add-Type -AssemblyName System.Speech;$r=New-Object System.Speech.Recognition.SpeechRecognitionEngine;$r.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar));$r.SetInputToDefaultAudioDevice();$r.InitialSilenceTimeout=[TimeSpan]::FromSeconds(8);$r.EndSilenceTimeout=[TimeSpan]::FromSeconds(1.2);[Console]::Out.WriteLine('READY');while($true){$x=$r.Recognize();if($x -eq $null){break};[Console]::Out.WriteLine($x.Text)}`;
+const WIN_H=`Add-Type -Name K -Namespace W -MemberDefinition '[DllImport(''user32.dll'')] public static extern void keybd_event(byte b,byte s,uint f,UIntPtr e);';[W.K]::keybd_event(0x5B,0,0,[UIntPtr]::Zero);[W.K]::keybd_event(0x48,0,0,[UIntPtr]::Zero);Start-Sleep -Milliseconds 60;[W.K]::keybd_event(0x48,0,2,[UIntPtr]::Zero);[W.K]::keybd_event(0x5B,0,2,[UIntPtr]::Zero)`;
+let vtOn=false,vtTimer=null;
+function winVoiceTyping(){const c=$("#cin");c.focus();const end=c.value.length;try{c.setSelectionRange(end,end)}catch(e){}
+  vtOn=!vtOn;micState(vtOn);clearTimeout(vtTimer);if(vtOn){$("#cin").placeholder="Listening… speak now, your words appear here";vtTimer=setTimeout(()=>{vtOn=false;micState(false)},60000)}
+  let errTxt="";const p=dk.childProcess.spawn("powershell.exe",["-NoProfile","-NonInteractive","-WindowStyle","Hidden","-Command",WIN_H]);
+  p.stderr.on("data",ch=>{errTxt+=ch});p.on("error",e=>{errTxt+=e.message});
+  p.on("exit",code=>{c.focus();if(code||errTxt){vtOn=false;micState(false);startWinMic()}})}
 async function enableWinMic(){if(!dk||!dk.childProcess)return;const plat=await dk.os.platform().catch(()=>"");if(plat!=="win32")return;winMic=true;$("#mic").hidden=false;$("#mic").title="Speak to the floor manager (Windows speech recognition)"}
 function startWinMic(){dictBase=$("#cin").value.trim();micState(true);let buf="",errTxt="";
   const p=dk.childProcess.spawn("powershell.exe",["-NoProfile","-NonInteractive","-Command",WIN_SPEECH]);winRec=p;
@@ -1150,7 +1157,7 @@ function startWinMic(){dictBase=$("#cin").value.trim();micState(true);let buf=""
   p.on("exit",code=>{if(errTxt||code)say("act","Mic problem (Windows speech): "+(errTxt.replace(/\s+/g," ").trim().slice(0,300)||"exit code "+code));
     winRec=null;micState(false);if(errTxt&&!$("#cin").value)$("#cin").placeholder=/recognizer|SetInputToDefaultAudioDevice|audio/i.test(errTxt)?"No microphone or speech recognizer found. Try Win+H for Windows voice typing.":"Voice input stopped. Try Win+H for Windows voice typing.";$("#cin").focus()})}
 $("#mic").onclick=()=>{
-  if(winMic){if(winRec){winRec.kill().catch(()=>{});return}if(dk.permissions)dk.permissions.state("full-access").then(st=>{if(st==="granted")startWinMic();else{$("#cin").placeholder="Press Allow full access to Claude at the top to use the mic here.";$("#sAccess").hidden=false}}).catch(()=>startWinMic());else startWinMic();return}
+  if(winMic){if(winRec){winRec.kill().catch(()=>{});return}if(dk.permissions)dk.permissions.state("full-access").then(st=>{if(st==="granted")winVoiceTyping();else{$("#cin").placeholder="Press Allow full access to Claude at the top to use the mic here.";$("#sAccess").hidden=false}}).catch(()=>winVoiceTyping());else winVoiceTyping();return}
   if(!dict)return;if($("#mic").classList.contains("on")){dict.stop().catch(()=>{});return}
   dictBase=$("#cin").value.trim();dict.start().catch(e=>{if(e&&e.code==="not_granted"){$("#mic").hidden=true}})};
 
