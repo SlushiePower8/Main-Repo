@@ -214,8 +214,16 @@ header{background:linear-gradient(180deg,color-mix(in srgb,var(--acc) 9%,var(--p
 .pod .crewn{position:absolute;top:44px;right:14px;font:700 12px "Chakra Petch",sans-serif;color:var(--run)}
 /* dock */
 body{padding-bottom:150px}
-#dock{position:fixed;left:0;right:0;bottom:0;z-index:30;background:color-mix(in srgb,var(--panel) 92%,transparent);backdrop-filter:blur(12px);border-top:1px solid var(--line);box-shadow:0 -10px 34px rgb(0 0 0 / .22)}
-#dock .wrap{padding-block:10px 14px;display:grid;gap:8px}
+#dock{position:fixed;left:0;right:0;bottom:0;z-index:30;height:var(--dockh,45vh);min-height:280px;max-height:calc(100vh - 60px);display:flex;flex-direction:column;background:color-mix(in srgb,var(--panel) 95%,transparent);backdrop-filter:blur(14px);border-top:1px solid var(--line);border-radius:18px 18px 0 0;box-shadow:0 -14px 40px rgb(0 0 0 / .28)}
+#dock.closed{height:auto;min-height:0}
+#dock .wrap{width:100%;flex:1;min-height:0;padding-block:4px 14px;display:flex;flex-direction:column;gap:10px}
+#dGrip{flex:none;height:14px;cursor:ns-resize;display:grid;place-items:center;touch-action:none}
+#dGrip::before{content:"";width:48px;height:5px;border-radius:3px;background:var(--line)}
+#dGrip:hover::before,#dGrip:focus-visible::before{background:var(--acc)}
+#dock.closed #dGrip{display:none}
+#dock.closed .wrap{padding-top:10px}
+#dBody{flex:1;min-height:0;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--bg) 60%,transparent);padding:12px}
+#dock #chat{max-height:none;min-height:0;flex:1}
 .dh{display:flex;align-items:center;gap:10px}
 .dh b{font:600 17px "Chakra Petch",sans-serif}
 .orb{width:14px;height:14px;border-radius:50%;background:var(--hot);box-shadow:0 0 12px var(--hot)}
@@ -223,10 +231,9 @@ body{padding-bottom:150px}
 .dstat.on{color:var(--run)}
 .dbt{min-height:36px;font-size:13px;padding:0 12px}
 #dock.closed #dBody{display:none}
-#dock #chat{max-height:38vh;min-height:80px}
-#cf{margin-top:0}
-#cin{height:52px;font-size:17px;border-radius:12px;padding:0 16px}
-#cf .pri,#cf .mic{height:52px;border-radius:12px}
+#cf{margin-top:0;align-items:flex-end}
+#cin{height:auto;min-height:56px;max-height:30vh;resize:none;font:inherit;font-size:17px;line-height:1.4;border-radius:12px;padding:15px 16px;overflow-y:auto}
+#cf .pri,#cf .mic{height:56px;border-radius:12px}
 .wl{height:6px;border-radius:3px;background:var(--line);margin-top:8px;overflow:hidden}
 .wl i{display:block;height:100%;background:linear-gradient(90deg,var(--ok),var(--rev),var(--hot));background-size:340px 100%;border-radius:3px}
 .wlt{font-size:12px;color:var(--dim);margin-top:3px}
@@ -305,19 +312,19 @@ footer{color:var(--dim);font-size:13px;padding:0 20px 32px;max-width:1240px;marg
   </div>
 </div></section>
 
-<div id="dock" class="closed"><div class="wrap">
+<div id="dock" role="region" aria-label="Floor manager"><div id="dGrip" role="separator" aria-orientation="horizontal" aria-label="Resize the floor manager window" tabindex="0" title="Drag to resize"></div><div class="wrap">
   <div class="dh">
     <span class="orb" aria-hidden="true"></span>
     <b>Floor manager</b><span class="dstat" id="dstat">Ready</span>
     <button type="button" class="dbt" id="dSet" aria-expanded="false">Settings</button>
-    <button type="button" class="dbt" id="dHist" aria-expanded="false">Show chat</button>
+    <button type="button" class="dbt" id="dHist" aria-expanded="true">Minimize</button>
   </div>
   <div id="dBody">
     <div id="chat" aria-live="polite"></div>
     <div class="sugs" id="sugs"></div>
   </div>
   <div class="mopt" id="dOpts" hidden><label><input type="checkbox" id="mAuto" checked> Run every request in Claude Code</label><label>Access <select id="mAccess"><option value="bypassPermissions">Full access</option><option value="acceptEdits">Edit files, ask for commands</option><option value="plan">Read and plan only</option></select></label><label>Head agent folder <input id="mCwd" placeholder="~" autocomplete="off"></label><button type="button" id="mFresh">Start a fresh head agent session</button></div>
-  <form id="cf"><input id="cin" placeholder="Tell the floor manager what you need…" aria-label="Message the floor manager" autocomplete="off"><button type="button" id="mic" class="mic" hidden aria-label="Speak to the floor manager" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="pri" id="csend">Send</button></form>
+  <form id="cf"><textarea id="cin" rows="1" placeholder="Tell the floor manager what you need…" aria-label="Message the floor manager" autocomplete="off"></textarea><button type="button" id="mic" class="mic" hidden aria-label="Speak to the floor manager" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="pri" id="csend">Send</button></form>
 </div></div>
 
 <section class="con" hidden><div class="wrap">
@@ -811,7 +818,7 @@ async function send(text){
   }catch(e){busy=false;const m=e&&e.code==="rate_limited"?"I'm being rate limited. Give me a minute and try again.":e&&e.code==="not_granted"?"I need your permission to use Claude on this page. Send again and allow it when asked.":"Something went wrong: "+(e&&e.message||e);say("fm",m);liveEnd(lt,m,false)}
   $("#csend").disabled=false;render();
 }
-$("#cf").addEventListener("submit",e=>{e.preventDefault();if(dict&&dictLive){dictLive=false;dictBase="";micState(false);dict.stop().catch(()=>{})}if(vtOn&&dk&&dk.childProcess){vtOn=false;micState(false);dk.childProcess.spawn("powershell.exe",["-NoProfile","-NonInteractive","-WindowStyle","Hidden","-Command",WIN_H])}const v=$("#cin").value;$("#cin").value="";if(v.trim())openDock();send(v)});
+$("#cf").addEventListener("submit",e=>{e.preventDefault();if(dict&&dictLive){dictLive=false;dictBase="";micState(false);dict.stop().catch(()=>{})}if(vtOn&&dk&&dk.childProcess){vtOn=false;micState(false);dk.childProcess.spawn("powershell.exe",["-NoProfile","-NonInteractive","-WindowStyle","Hidden","-Command",WIN_H])}const v=$("#cin").value;$("#cin").value="";fitCin();if(v.trim())openDock();send(v)});
 const SUG=["What is everyone working on?","What needs my review?"];
 $("#sugs").innerHTML=SUG.map(s=>`<button type="button">${esc(s)}</button>`).join("");
 $("#sugs").addEventListener("click",e=>{const b=e.target.closest("button");if(b){openDock();send(b.textContent)}});
@@ -1371,8 +1378,23 @@ document.addEventListener("submit",e=>{const f=e.target.closest(".backf");if(!f)
   say("act",`Sent "${t.title}" back: ${fb.slice(0,140)}`)});
 
 /* dock js */
-function openDock(){$("#dock").classList.remove("closed");$("#dHist").textContent="Hide chat";$("#dHist").setAttribute("aria-expanded","true");renderChat();padDock()}
-$("#dHist").onclick=()=>{if($("#dock").classList.contains("closed"))openDock();else{$("#dock").classList.add("closed");$("#dHist").textContent="Show chat";$("#dHist").setAttribute("aria-expanded","false");padDock()}};
+const DOCK_LS="cc-dock";let dockPref={};try{dockPref=JSON.parse(localStorage.getItem(DOCK_LS)||"{}")||{}}catch(e){}
+function saveDock(){try{localStorage.setItem(DOCK_LS,JSON.stringify(dockPref))}catch(e){}}
+function setDockH(px){const h=Math.round(Math.max(280,Math.min(innerHeight-60,px)));$("#dock").style.setProperty("--dockh",h+"px");return h}
+function openDock(){const was=$("#dock").classList.contains("closed");$("#dock").classList.remove("closed");$("#dHist").textContent="Minimize";$("#dHist").setAttribute("aria-expanded","true");if(was){dockPref.min=false;saveDock()}renderChat();const c=$("#chat");c.scrollTop=c.scrollHeight;padDock()}
+function minDock(){$("#dock").classList.add("closed");$("#dHist").textContent="Expand";$("#dHist").setAttribute("aria-expanded","false");dockPref.min=true;saveDock();padDock()}
+$("#dHist").onclick=()=>{if($("#dock").classList.contains("closed"))openDock();else minDock()};
+if(dockPref.h)setDockH(dockPref.h);addEventListener("resize",()=>{if(dockPref.h)setDockH(dockPref.h)});if(dockPref.min)minDock();
+(()=>{const g=$("#dGrip");let y0=0,h0=0;
+  g.addEventListener("pointerdown",e=>{y0=e.clientY;h0=$("#dock").offsetHeight;g.setPointerCapture(e.pointerId);document.body.style.userSelect="none"});
+  g.addEventListener("pointermove",e=>{if(!g.hasPointerCapture(e.pointerId))return;dockPref.h=setDockH(h0+(y0-e.clientY))});
+  const end=e=>{if(g.hasPointerCapture(e.pointerId))g.releasePointerCapture(e.pointerId);document.body.style.userSelect="";saveDock()};
+  g.addEventListener("pointerup",end);g.addEventListener("pointercancel",end);
+  g.addEventListener("dblclick",()=>{dockPref.h=setDockH($("#dock").offsetHeight<innerHeight*.6?innerHeight*.75:innerHeight*.45);saveDock()});
+  g.addEventListener("keydown",e=>{const d={ArrowUp:40,ArrowDown:-40}[e.key];if(!d)return;e.preventDefault();dockPref.h=setDockH($("#dock").offsetHeight+d);saveDock()})})();
+function fitCin(){const c=$("#cin");c.style.height="auto";c.style.height=c.scrollHeight+2+"px"}
+$("#cin").addEventListener("input",fitCin);
+$("#cin").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();$("#cf").requestSubmit()}});
 $("#dSet").onclick=()=>{const h=!$("#dOpts").hidden;$("#dOpts").hidden=h;$("#dSet").setAttribute("aria-expanded",String(!h));padDock()};
 function padDock(){document.body.style.paddingBottom=($("#dock").offsetHeight+24)+"px"}
 const dockRO=new ResizeObserver(padDock);dockRO.observe($("#dock"));
@@ -1382,7 +1404,7 @@ setInterval(()=>{const d=$("#dstat");d.textContent=busy?"Working on your request
 let dict=null,dictBase="",dictLive=false,winRec=null,winMic=false;
 const PH="Tell the floor manager what you need…";
 function micState(on){const m=$("#mic");m.classList.toggle("on",on);m.setAttribute("aria-pressed",String(on));$("#cin").placeholder=on?"Listening… speak now":PH}
-function dictShow(text){const c=$("#cin");c.value=(dictBase+" "+text).trim();try{c.setSelectionRange(c.value.length,c.value.length)}catch(e){}c.scrollLeft=c.scrollWidth}
+function dictShow(text){const c=$("#cin");c.value=(dictBase+" "+text).trim();try{c.setSelectionRange(c.value.length,c.value.length)}catch(e){}fitCin();c.scrollTop=c.scrollHeight}
 (async()=>{try{dict=window.claude&&await window.claude.use("dictation")}catch(e){}if(!dict)return;
   const m=$("#mic");m.hidden=false;m.title="Speak to the floor manager (Claude dictation)";
   dict.onPartial(({text})=>{if(dictLive)dictShow(text)});
@@ -1407,7 +1429,7 @@ function winVoiceTyping(){const c=$("#cin");c.focus();const end=c.value.length;t
 async function enableWinMic(){if(!dk||!dk.childProcess)return;const plat=await dk.os.platform().catch(()=>"");if(plat!=="win32")return;winMic=true;$("#mic").hidden=false;if(!dict)$("#mic").title="Speak to the floor manager (Windows speech recognition)"}
 function startWinMic(){dictBase=$("#cin").value.trim();micState(true);let buf="",errTxt="";
   const p=dk.childProcess.spawn("powershell.exe",["-NoProfile","-NonInteractive","-Command",WIN_SPEECH]);winRec=p;
-  p.stdout.on("data",ch=>{buf+=ch;let i;while((i=buf.indexOf("\n"))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line||line==="READY")continue;dictBase=(dictBase+" "+line).trim();$("#cin").value=dictBase}});
+  p.stdout.on("data",ch=>{buf+=ch;let i;while((i=buf.indexOf("\n"))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line||line==="READY")continue;dictBase=(dictBase+" "+line).trim();$("#cin").value=dictBase;fitCin()}});
   p.stderr.on("data",ch=>{errTxt+=ch});
   p.on("error",e=>{errTxt+=e.message});
   p.on("exit",code=>{if(errTxt||code)say("act","Mic problem (Windows speech): "+(errTxt.replace(/\s+/g," ").trim().slice(0,300)||"exit code "+code));
