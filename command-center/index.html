@@ -230,6 +230,19 @@ body{padding-bottom:150px}
 .wl i{display:block;height:100%;background:linear-gradient(90deg,var(--ok),var(--rev),var(--hot));background-size:340px 100%;border-radius:3px}
 .wlt{font-size:12px;color:var(--dim);margin-top:3px}
 .pod.mgr .now{min-height:0}
+.s-ask{color:var(--hot)}
+.bub{position:relative;margin:26px 0 2px;z-index:5;background:var(--panel);border:2px solid var(--k2);border-radius:12px;padding:10px 12px;box-shadow:0 10px 26px rgb(0 0 0 / .3);animation:pop .35s cubic-bezier(.2,1.4,.4,1);cursor:default}
+.bub::after{content:"";position:absolute;left:46px;bottom:-9px;width:14px;height:14px;background:var(--panel);border-right:2px solid var(--k2);border-bottom:2px solid var(--k2);transform:rotate(45deg)}
+.bub.auth{--k2:var(--hot)}.bub.rev{--k2:var(--rev)}
+.bub b{font:600 14px "Chakra Petch",sans-serif;color:var(--k2)}
+.bub p{margin:2px 0 0;font-size:13px;line-height:1.35}.bub .res{color:var(--dim);font-size:12px;max-height:64px;overflow:auto}
+.bub ul{margin:4px 0 0;padding-left:16px;font-size:12px;color:var(--dim);max-height:60px;overflow:auto}.bub code{font-size:11px;color:var(--ink)}
+.bb{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.bb button{min-height:34px;font-size:12px;padding:0 10px}
+.backf{display:flex;gap:6px;margin-top:6px}.backf input{flex:1;height:36px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);padding:0 8px;font-size:14px}.backf button{min-height:36px}
+@keyframes pop{0%{transform:translateY(10px) scale(.85);opacity:0}100%{transform:none;opacity:1}}
+.ask .wave{animation:wave 1s ease-in-out infinite;transform-origin:50% 100%}.ask .bang{animation:bob 1s ease-in-out infinite}
+@keyframes wave{50%{transform:rotate(-12deg)}}
+.pod .now em{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 footer{color:var(--dim);font-size:13px;padding:0 20px 32px;max-width:1240px;margin:0 auto}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -398,13 +411,14 @@ const workers=()=>agents.filter(a=>!a.manager);
 function crewCount(a){const ts=tasks.filter(t=>t.agentId===a.id);return{live:ts.filter(t=>(t.run&&t.run.state==="running")||(t.src==="claude"&&t.status==="running")).length,total:ts.filter(t=>t.run||t.src==="claude").length}}
 function load(a){const ts=tasks.filter(t=>t.agentId===a.id&&t.status!=="done");const run=ts.filter(t=>t.status==="running").length,k=crewCount(a);
   const open=a.manager?tasks.filter(t=>t.by==="manager"&&t.status!=="done").length:ts.length;
-  const state=a.status==="offline"?"off":a.manager?(busy?"work":"ready"):(run||k.live?"work":"sleep");
+  const ask=a.manager?null:(ts.find(t=>t.run&&t.run.state==="needs_auth")||ts.find(t=>t.status==="review"&&t.run&&t.run.state==="done"&&!t.run.reviewed)||null);
+  const state=a.status==="offline"?"off":a.manager?(busy?"work":"ready"):(k.live||run?"work":ask?"ask":"sleep");
   const lvl=open===0?["Free",0]:open<=2?["Light load",.3]:open<=5?["Busy",.65]:["Swamped",1];
-  return{open,run,live:k.live,total:k.total,state,lvl}}
+  return{open,run,live:k.live,total:k.total,state,lvl,ask,cur:ts.find(t=>t.run&&t.run.state==="running")}}
 const SKIN=["#f2c9a0","#d9a374","#a86f45","#6e4528"];
 function scene(a,L){
   const c=a.manager?"#ff6e4d":(LIGHTS[a.color]||LIGHTS.ice),st=L.state,skin=SKIN[(a.id||"").length%4];
-  const scr=st==="work"?"#0f2f3c":st==="ready"?"#122630":"#071014";
+  const scr=st==="work"?"#0f2f3c":st==="ready"||st==="ask"?"#122630":"#071014";
   const lines=st==="work"?[0,1,2,3].map(i=>`<rect class="ln" x="130" y="${49+i*7}" width="${[40,28,36,22][i]}" height="3" rx="1.5" fill="${i%2?c:"#8fe6ff"}" opacity=".85"/>`).join(""):"";
   const stack=Math.min(L.open,9);let papers="";for(let i=0;i<stack;i++)papers+=`<rect x="${186+(i%2)}" y="${92-i*3}" width="16" height="3" rx=".5" fill="${i%3?"#e8eef1":"#cfd9de"}" stroke="#9fb3bd" stroke-width=".4"/>`;
   const chair=`<rect x="28" y="60" width="8" height="46" rx="3" fill="#24323a"/><rect x="28" y="100" width="42" height="7" rx="3" fill="#2d3e47"/><rect x="46" y="107" width="5" height="21" fill="#24323a"/><rect x="31" y="127" width="36" height="4" rx="2" fill="#24323a"/>`;
@@ -419,7 +433,13 @@ function scene(a,L){
     <path d="M${x-11} ${y-3} a11 11 0 0 1 22 0" stroke="${c}" stroke-width="2.5" fill="none"/><rect x="${x+9}" y="${y-4}" width="4" height="8" rx="2" fill="${c}"/>
     ${st==="sleep"?`<path d="M${x+3} ${y+1} h6" stroke="#1d262b" stroke-width="1.5"/>`:`<rect x="${x+3}" y="${y-2}" width="9" height="3.5" rx="1.75" fill="${st==="work"?"#8fe6ff":c}" opacity=".95"/>`}</g>`;
   let person="";
-  if(st==="work"||st==="ready"){
+  if(st==="ask"){const auth=L.ask&&L.ask.run.state==="needs_auth",k=auth?"#ff6e4d":"#ffc44d";
+    person=`<path d="M56 101 L84 103 L86 128" stroke="#24323a" stroke-width="9" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="44" y="62" width="24" height="42" rx="11" fill="${c}"/>${headG(60,49)}
+    <path d="M60 72 L78 86 L104 91" stroke="${c}" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <g class="wave"><path d="M50 70 L40 46 L44 26" stroke="${c}" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="44" cy="24" r="3.6" fill="${skin}"/></g>
+    <g class="bang"><circle cx="82" cy="22" r="10" fill="${k}"/><text x="82" y="27" text-anchor="middle" font-family="Chakra Petch" font-weight="700" font-size="14" fill="#1b0d08">${auth?"!":"?"}</text></g>`;
+  }else if(st==="work"||st==="ready"){
     person=`<path d="M56 101 L84 103 L86 128" stroke="#24323a" stroke-width="9" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
     <rect x="44" y="62" width="24" height="42" rx="11" fill="${c}"/><rect x="44" y="62" width="24" height="42" rx="11" fill="#000" opacity=".15"/>
     ${headG(60,49)}
@@ -435,19 +455,26 @@ function scene(a,L){
   return `<svg class="scene ${st}" viewBox="0 0 220 142" aria-hidden="true"><ellipse cx="112" cy="136" rx="98" ry="6" fill="var(--line)" opacity=".55"/>${chair}${deskG}${person}
     ${L.live>1?`<text x="182" y="36" font-family="Chakra Petch" font-weight="700" font-size="13" fill="var(--run)" text-anchor="end">×${L.live}</text>`:""}</svg>`;
 }
+function bubble(t){const r=t.run,id=esc(t.id);
+  if(r.state==="needs_auth")return `<div class="bub auth" data-bt="${id}"><b>Needs your OK</b><p>${esc(t.title)}</p>
+    <ul>${(r.denials||[]).map(d=>`<li><code>${esc(d.tool)}</code>${d.what?" "+esc(d.what):""}</li>`).join("")}</ul>
+    <div class="bb"><button type="button" class="pri" data-allow="${id}">Allow</button><button type="button" data-deny="${id}">Deny</button><button type="button" data-open="${id}">Details</button></div></div>`;
+  return `<div class="bub rev" data-bt="${id}"><b>Ready for your review</b><p>${esc(t.title)}</p>${r.result?`<p class="res">${esc(r.result.slice(0,220))}${r.result.length>220?"…":""}</p>`:""}
+    <div class="bb">${(agent(t.agentId)||{}).selfRepo?`<button type="button" class="pri" data-publish="${id}">Approve and publish</button>`:`<button type="button" class="pri" data-approve="${id}">Approve</button>`}<button type="button" data-back="${id}">Send back</button><button type="button" data-open="${id}">Details</button></div>
+    <form class="backf" data-backf="${id}" hidden><input placeholder="What should Claude change?" aria-label="Feedback for Claude" maxlength="2000"><button class="pri">Send</button></form></div>`}
 function crewLine(a,L){return L.live?`${L.live} Claude session${L.live>1?"s":""} working`:L.total?`${L.total} Claude session${L.total>1?"s":""} so far`:"No Claude sessions yet"}
-const SLBL={work:"Working",sleep:"Napping",off:"Offline",ready:"Ready"};
+const SLBL={work:"Working",sleep:"Napping",off:"Offline",ready:"Ready",ask:"Needs you"};
 function renderPods(){
   const rows=agents.map(a=>({a,L:load(a)}));
   rows.sort((x,y)=>(y.a.manager?1:0)-(x.a.manager?1:0)||(y.L.live-x.L.live)||(y.L.run-x.L.run)||(y.L.open-x.L.open)||((x.a.created||0)-(y.a.created||0)));
   $("#pods").innerHTML=rows.map(({a,L})=>{
     const run=tasks.filter(t=>t.agentId===a.id&&t.status==="running");
     const now=a.manager?`<em>${busy?"Working on your request":"Ready for your next request"}</em>${L.open} delegated task${L.open===1?"":"s"} open`
-      :`<em>${crewLine(a,L)}</em>${run.length?esc(run[0].title)+(run.length>1?` <span class="role">+${run.length-1} more</span>`:""):L.open?L.open+" open task"+(L.open>1?"s":""):"Nothing open"}`;
-    const chipCls=L.state==="work"?"s-busy":L.state==="sleep"?"s-idle":L.state==="off"?"s-offline":"s-online";
+      :L.cur?`<em>${esc(L.cur.run.op||"Working")}${L.cur.run.opd?" · "+esc(L.cur.run.opd.slice(0,60)):""}</em>${esc(L.cur.title)}`:`<em>${crewLine(a,L)}</em>${run.length?esc(run[0].title)+(run.length>1?` <span class="role">+${run.length-1} more</span>`:""):L.open?L.open+" open task"+(L.open>1?"s":""):"Nothing open"}`;
+    const chipCls=L.state==="work"?"s-busy":L.state==="sleep"?"s-idle":L.state==="off"?"s-offline":L.state==="ask"?"s-ask":"s-online";
     return `<div class="pod${a.manager?" mgr":""}${L.state==="off"?" off":""}" tabindex="0" role="button" data-a="${esc(a.id)}" style="--c:${a.manager?"var(--hot)":LIGHTS[a.color]||LIGHTS.ice}">
-    <span class="chip ${chipCls}">${SLBL[L.state]}</span>${scene(a,L)}
-    <h3>${esc(a.name)}</h3><div class="role">${esc(a.role||"General crew")}</div>
+    <span class="chip ${chipCls}">${SLBL[L.state]}</span>${L.ask&&L.state!=="off"?bubble(L.ask):""}${scene(a,L)}
+    <h3>${esc(a.name)}</h3><div class="role">${esc(a.role||"General crew")}${a.selfRepo?' · <span class="syn">Edits this command center</span>':""}</div>
     ${a.manager?"":`<div class="wl" title="Workload"><i style="width:${Math.round(L.lvl[1]*100)}%"></i></div><div class="wlt">${L.lvl[0]} · ${L.open} open</div>`}
     <div class="now">${now}</div></div>`}).join("")
   +`<button class="pod addpod" id="addPod">+ New crew</button>`;
@@ -572,6 +599,7 @@ $("#addTask").onclick=()=>openTask();
 $("#addAgent").onclick=()=>openAgent();
 $("#q").addEventListener("input",renderBoard);$("#fa").addEventListener("change",renderBoard);
 document.addEventListener("click",e=>{
+  if(e.target.closest(".bub")){bubClick(e);return}
   const nx=e.target.closest("[data-nx]");
   if(nx){const t=tasks.find(x=>x.id===nx.dataset.nx);if(t){const i=COLS.findIndex(c=>c[0]===t.status);move(t,{status:COLS[i+1][0]})}return}
   const gx=e.target.closest("[data-g]");if(gx)return openGroup(groups.find(g=>g.id===gx.dataset.g));
@@ -598,7 +626,7 @@ document.addEventListener("drop",e=>{if(!drag)return;const z=zoneOf(e);const t=t
 let busy=false,liveText="";
 function say(role,text){const m={id:uid(),role,text:String(text).slice(0,4000),at:Date.now()};chat.push(m);put("chat",m);renderChat()}
 function boardSnapshot(){
-  return {agents:workers().map(a=>({id:a.id,name:a.name,role:a.role||"",status:a.status})),
+  return {agents:workers().map(a=>({id:a.id,name:a.name,role:a.role||"",status:a.status,selfEdits:!!a.selfRepo})),
     workstreams:groups.map(g=>({id:g.id,name:g.name})),
     tasks:tasks.map(t=>({id:t.id,title:t.title,detail:(t.detail||"").slice(0,200),status:t.status,priority:t.priority||"normal",agentId:t.agentId||null,workstreamId:t.groupId||null}))};
 }
@@ -653,7 +681,7 @@ function addRunTool(){if(tools.some(t=>t.name==="run_task"))return;
   SYSX="\nYou are running inside the installed desktop app, so run_task can start real Claude Code sessions on the person's PC. create_task already sends prompts to Claude Code when 'Run every request' is on, so use run_task only to re-run an existing task. You can also launch_session for one-off work, list_sessions, continue_session to follow up in an existing session, and list_library for their saved prompts, slash commands and subagents. Default to mode 'plan' unless they asked for changes to files. Tell them which folder it runs in.";}
 let SYSX="\nThis view can't start Claude Code itself. Tasks you create with a prompt are queued and start automatically on the person's PC as soon as the command center is open in the installed desktop app. Say so briefly.";
 const SYS=`You are the floor manager of an operations floor of AI agents, shown on the person's command-center page. The person talks to you directly. Your job: turn everything they ask for into actionable Claude Code prompts, give each goal its own crew (a desk that represents the set of Claude sessions working on it), group related tasks into workstreams, move tasks along when told, and report who is doing what.
-Rules: call get_board first. Use the tools to make changes; never claim a change you did not make with a tool. Use an existing crew when the request continues its goal; otherwise create_crew first, then put every prompt for that goal on that crew. Each task is one Claude session, so split work into parallel prompts on the same crew. Don't create duplicates. Every request for work, however vague, becomes one or more create_task calls, each with a short title (a verb and an outcome, under 80 characters) and a full prompt: a self-contained instruction Claude Code can act on without asking, with the goal, steps or acceptance criteria, the files or folder if known, and what to report back. Split big requests into parallel prompts. Only questions about status are answered without creating tasks. Never delete anything. Reply in short plain sentences, no markdown headings, and end by summarizing what you changed.`;
+Rules: call get_board first. Use the tools to make changes; never claim a change you did not make with a tool. When the person asks to change this command center itself (its look, layout, features or the agents' behaviour), put the work on the crew marked selfEdits in get_board: that crew edits this page's real code and the person publishes it. Use an existing crew when the request continues its goal; otherwise create_crew first, then put every prompt for that goal on that crew. Each task is one Claude session, so split work into parallel prompts on the same crew. Don't create duplicates. Every request for work, however vague, becomes one or more create_task calls, each with a short title (a verb and an outcome, under 80 characters) and a full prompt: a self-contained instruction Claude Code can act on without asking, with the goal, steps or acceptance criteria, the files or folder if known, and what to report back. Split big requests into parallel prompts. Only questions about status are answered without creating tasks. Never delete anything. Reply in short plain sentences, no markdown headings, and end by summarizing what you changed.`;
 async function send(text){
   if(busy||!text.trim())return;const s=await window.claude?.use?.("sample").catch(()=>null);
   say("user",text.trim());
@@ -694,36 +722,52 @@ function pickUp(){if(!dk||!dk.childProcess)return;
   while(pendQ.length&&Object.keys(procs).length<3){const t=tasks.find(x=>x.id===pendQ.shift());if(!t||!t.pendingRun)continue;
     runTask(t,{cwd:t.runCwd||"~",mode:t.runMode}).catch(e=>{t.pendingRun=false;t.updated=Date.now();put("tasks",t);say("act",`Couldn't start "${t.title}": ${e.message}`)})}}
 const pendQ=[];setInterval(pickUp,4000);
-function prompt4(t){if(t.prompt)return t.prompt+"\n\nWhen you finish, reply with a short summary of what you did and anything the person needs to check.";return `You were given this task from the person's agent command center.\n\nTask: ${t.title}\n\nDetails: ${t.detail||"(none)"}\n\nDo the task in the current folder. When you finish, reply with a short summary of what you did and anything the person needs to check.`}
+const SELF_RULES="You are one of the agents of the person's Agent Command Center, and this task changes the command center itself. It is a single self-contained HTML page at command-center/index.html in this git repository. First run git pull. Keep it one file with inline CSS and JS, keep the claude-artifacts-manifest tag and every existing feature working unless the task says otherwise, and check the script still parses. When done, commit with a clear message; do not push. The person reviews and publishes it from the command center.";
+function prompt4(t){const crew=agent(t.agentId);if(crew&&crew.selfRepo)return SELF_RULES+"\n\nTask: "+(t.prompt||t.title+(t.detail?"\n\n"+t.detail:""))+"\n\nWhen you finish, reply with a short summary of what you changed.";if(t.prompt)return t.prompt+"\n\nWhen you finish, reply with a short summary of what you did and anything the person needs to check.";return `You were given this task from the person's agent command center.\n\nTask: ${t.title}\n\nDetails: ${t.detail||"(none)"}\n\nDo the task in the current folder. When you finish, reply with a short summary of what you did and anything the person needs to check.`}
+const OPS=[[/^(Edit|Write|MultiEdit|NotebookEdit)$/,"Editing files"],[/^Bash|^PowerShell/,"Running commands"],[/^(Read|Glob|Grep|LS)$/,"Reading code"],[/^Web/,"Researching"],[/^(Task|Agent)$/,"Delegating to a helper"],[/^TodoWrite$/,"Planning"],[/^mcp__/,"Using a connected app"]];
+const opOf=n=>{for(const [r,l] of OPS)if(r.test(n))return l;return"Working"};
+const what=(n,inp)=>{inp=inp||{};return String(inp.command||inp.file_path||inp.path||inp.pattern||inp.url||inp.query||inp.description||"").replace(/\s+/g," ").slice(0,160)};
 async function runTask(t,opt){
+  opt=opt||{};
   if(!dk||!dk.childProcess)throw new Error("Claude Code can only be started from the installed desktop app");
   if(procs[t.id])return{ok:true,already:true};
   if(Object.keys(procs).length>=3)throw new Error("Three Claude Code sessions are already running. Wait for one to finish.");
-  let cwd=(opt&&opt.cwd||"~").trim()||"~";
+  const prev=(tasks.find(x=>x.id===t.id)||t).run||{};
+  const crew=agent(t.agentId);if(crew&&crew.selfRepo&&!opt.resume){opt.cwd=await ensureRepo(crew);opt.mode="acceptEdits"}
+  let cwd=(opt.cwd||prev.cwd||"~").trim()||"~";
   if(cwd==="~"||cwd.startsWith("~/")||cwd.startsWith("~\\")){const h=await dk.os.homedir();cwd=h+cwd.slice(1)}
-  const mode=opt&&opt.mode==="acceptEdits"?"acceptEdits":"plan";
-  let out="",last=0;
-  const save=(state,force)=>{const cur=tasks.find(x=>x.id===t.id)||t;cur.run={state,mode,cwd,output:out.slice(-8000),startedAt:cur.run&&cur.run.state==="running"?cur.run.startedAt:Date.now(),endedAt:state==="running"?null:Date.now()};
+  const mode=(opt.mode||prev.mode)==="acceptEdits"?"acceptEdits":"plan";
+  const resume=opt.resume&&/^[0-9a-f-]{36}$/i.test(opt.resume)?opt.resume:null;
+  const allow=(opt.allow||[]).filter(x=>/^[A-Za-z][\w-]*$/.test(x));
+  const allowAll=[...new Set([...(prev.allowed||[]).filter(x=>/^[A-Za-z][\w-]*$/.test(x)),...allow])];
+  let out=resume?(prev.output||"")+`\n$ claude -p --resume … ${allowAll.length?"(allowed: "+allowAll.join(", ")+")":""}\n`:`$ claude -p --permission-mode ${mode}   (in ${cwd})\n`,last=0,sid=resume||"",op="Starting up",opd="",denials=[],result="";
+  const save=(state,force)=>{const cur=tasks.find(x=>x.id===t.id)||t;
+    cur.run={state,mode,cwd,sid,op,opd,allowed:allowAll,denials,result:result.slice(0,1500),output:out.slice(-8000),startedAt:state==="running"&&cur.run&&cur.run.state==="running"?cur.run.startedAt:(cur.run&&cur.run.startedAt)||Date.now(),endedAt:state==="running"?null:Date.now()};
     cur.updated=Date.now();if(force||Date.now()-last>2500){last=Date.now();put("tasks",cur)}render();if(editT&&editT.id===cur.id&&$("#dT").open){$("#rOut").hidden=false;$("#rOut").textContent=out.slice(-8000);$("#rOut").scrollTop=1e9}};
   const log=x=>{out+=x;save("running")};
-  out=`$ claude -p --permission-mode ${mode}   (in ${cwd})\n`;
-  const p=dk.childProcess.spawn("claude",["-p","--permission-mode",mode,"--output-format","stream-json","--verbose"],{cwd,shell:true});
+  const args=["-p",...(resume?["--resume",resume]:[]),"--permission-mode",mode,...(allowAll.length?["--allowedTools",allowAll.join(",")]:[]),"--output-format","stream-json","--verbose"];
+  const p=dk.childProcess.spawn("claude",args,{cwd,shell:true});
   procs[t.id]=p;
   const cur=tasks.find(x=>x.id===t.id)||t;cur.status="running";cur.pendingRun=false;save("running",true);
-  let buf="",result="";
+  let buf="";
   p.stdout.on("data",ch=>{buf+=ch;let i;while((i=buf.indexOf("\n"))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line)continue;
-    try{const m=JSON.parse(line);
-      if(m.type==="assistant"&&m.message&&Array.isArray(m.message.content))for(const c of m.message.content){if(c.type==="text"&&c.text)log(c.text+"\n");else if(c.type==="tool_use")log("→ "+c.name+"\n")}
-      else if(m.type==="result"){result=m.result||"";if(m.is_error)log("Error: "+(m.result||m.subtype)+"\n")}
+    try{const m=JSON.parse(line);if(m.session_id)sid=m.session_id;
+      if(m.type==="assistant"&&m.message&&Array.isArray(m.message.content))for(const c of m.message.content){
+        if(c.type==="text"&&c.text){op=op==="Starting up"?"Thinking":op;log(c.text+"\n")}
+        else if(c.type==="tool_use"){op=opOf(c.name);opd=what(c.name,c.input);log("→ "+c.name+(opd?" "+opd:"")+"\n")}}
+      else if(m.type==="result"){result=m.result||"";denials=(m.permission_denials||[]).slice(0,6).map(d=>({tool:String(d.tool_name||"").slice(0,60),what:what(d.tool_name,d.tool_input)}));if(m.is_error)log("Error: "+(m.result||m.subtype)+"\n")}
     }catch(e){log(line+"\n")}}});
   p.stderr.on("data",ch=>log(ch));
   p.on("error",e=>{log("Couldn't start Claude Code: "+e.message+"\nMake sure Claude Code is installed and the claude command works in a terminal.\n")});
   p.on("exit",code=>{delete procs[t.id];const c=tasks.find(x=>x.id===t.id)||t;const ok=code===0;
-    out+=ok?"\nFinished.\n":`\nStopped (exit code ${code}).\n`;c.status=ok?"review":"queued";
-    if(ok&&result&&!(c.detail||"").includes("Claude Code result:"))c.detail=((c.detail||"")+"\n\nClaude Code result: "+result).slice(0,2000);
-    save(ok?"done":"failed",true);showRun(c);
-    dk.notification&&dk.notification.show({body:(ok?"Finished: ":"Stopped: ")+c.title.slice(0,200)}).catch(()=>{})});
-  p.stdin.write(prompt4(t)).then(()=>p.stdin.end()).catch(()=>{});
+    out+=ok?"\nFinished.\n":`\nStopped (exit code ${code}).\n`;
+    const needs=denials.length>0;c.status=ok||needs?"review":"queued";
+    if(ok&&result&&!needs)c.detail=((c.detail||"").replace(/\n\nClaude Code result:[\s\S]*$/,"")+"\n\nClaude Code result: "+result).slice(0,2000);
+    op=needs?"Waiting for your OK":ok?"Waiting for your review":"Stopped";
+    save(needs?"needs_auth":ok?"done":"failed",true);showRun(c);
+    dk.notification&&dk.notification.show({body:(needs?"Needs your OK: ":ok?"Ready for review: ":"Stopped: ")+c.title.slice(0,200)}).catch(()=>{})});
+  const input=opt.message||(resume?"Continue the task.":prompt4(t));
+  p.stdin.write(input).then(()=>p.stdin.end()).catch(()=>{});
   return{ok:true};
 }
 $("#rGo").onclick=()=>{if(!editT)return;const cwd=$("#rCwd").value,mode=$("#rMode").value;try{localStorage.setItem("hq-cwd",cwd)}catch(e){}
@@ -886,7 +930,38 @@ async function scanDefs(){
 }
 $("#lCwd").addEventListener("change",()=>{scanDefs().catch(()=>{})});
 
-/* dock */
+/* self-editing: the command center crew changes this page */
+async function ensureRepo(crew){const home=await dk.os.homedir();let p=(crew.repoPath||"~/Main-Repo").trim();if(p==="~"||/^~[\\/]/.test(p))p=home+p.slice(1);
+  if(!await dk.fs.exists(p)){const r=await dk.childProcess.exec(`git clone https://github.com/SlushiePower8/Main-Repo "${p.replace(/"/g,"")}"`,{cwd:home,timeout:120000});if(r.code!==0)throw new Error("Couldn't download the command center's code: "+(r.stderr||r.stdout).slice(0,300))}
+  return p}
+async function publishSelf(t){const crew=agent(t.agentId),home=await dk.os.homedir();let p=(crew.repoPath||"~/Main-Repo").trim();if(p==="~"||/^~[\\/]/.test(p))p=home+p.slice(1);
+  const sep=home.includes("\\")?"\\":"/",html=await dk.fs.readFile(p+sep+"command-center"+sep+"index.html","utf8");
+  if(!/^\s*<!DOCTYPE html>/i.test(html)||!html.includes("claude-artifacts-manifest")||html.length<5000)throw new Error("The edited page doesn't look complete, so I didn't publish it. Send it back with feedback.");
+  const art=await window.claude.use("artifact");if(!art)throw new Error("Publishing isn't available in this view.");
+  dk.childProcess.exec("git push",{cwd:p,timeout:60000}).catch(()=>{});
+  t.run={...t.run,reviewed:true,published:Date.now()};move(t,{status:"done"});say("act",`Published the crew's change: ${t.title}`);
+  await new Promise(r=>setTimeout(r,1500));await art.publish(html)}
+
+/* agent pop-ups: authorizations and reviews */
+const tk=id=>tasks.find(x=>x.id===id);
+const needPC=b=>{const bb=b.closest(".bub");const p=bb.querySelector(".pcnote")||Object.assign(document.createElement("p"),{className:"pcnote"});p.textContent="Open the command center in the desktop app to continue this on your PC.";bb.appendChild(p)};
+function bubClick(e){const g=x=>e.target.closest(x);let b;
+  if(b=g("[data-open]"))return openTask(tk(b.dataset.open));
+  if(b=g("[data-publish]")){const t=tk(b.dataset.publish);if(!t)return;if(!dk||!dk.fs)return needPC(b);b.disabled=true;b.textContent="Publishing…";
+    publishSelf(t).catch(er=>{b.disabled=false;b.textContent="Approve and publish";const bb=b.closest(".bub");const p=document.createElement("p");p.className="pcnote";p.textContent=er.message;bb.appendChild(p)});return}
+  if(b=g("[data-approve]")){const t=tk(b.dataset.approve);if(!t)return;t.run={...t.run,reviewed:true};move(t,{status:"done"});say("act",`Approved "${t.title}"`);return}
+  if(b=g("[data-deny]")){const t=tk(b.dataset.deny);if(!t)return;t.run={...t.run,state:"denied"};move(t,{status:"queued"});say("act",`Denied permission for "${t.title}"`);return}
+  if(b=g("[data-allow]")){const t=tk(b.dataset.allow);if(!t)return;const tools=[...new Set((t.run.denials||[]).map(d=>d.tool))];
+    if(!dk||!dk.childProcess)return needPC(b);
+    runTask(t,{resume:t.run.sid,allow:tools,message:`The person approved these tools for this task: ${tools.join(", ")}. Continue where you stopped and finish the task.`}).then(()=>say("act",`Allowed ${tools.join(", ")} for "${t.title}"`),er=>say("act",er.message));return}
+  if(b=g("[data-back]")){const f=b.closest(".bub").querySelector(".backf");f.hidden=false;f.querySelector("input").focus();return}
+}
+document.addEventListener("submit",e=>{const f=e.target.closest(".backf");if(!f)return;e.preventDefault();const t=tk(f.dataset.backf),fb=f.querySelector("input").value.trim();if(!t||!fb)return;
+  if(dk&&dk.childProcess&&t.run&&t.run.sid){runTask(t,{resume:t.run.sid,message:"Feedback from the person on your work: "+fb+"\n\nMake these changes, then summarize what you changed."}).catch(er=>say("act",er.message))}
+  else{t.prompt=(t.prompt||t.title)+"\n\nFeedback from the person on an earlier attempt: "+fb;t.pendingRun=true;t.run={...t.run,reviewed:true};move(t,{status:"queued"})}
+  say("act",`Sent "${t.title}" back: ${fb.slice(0,140)}`)});
+
+/* dock js */
 function openDock(){$("#dock").classList.remove("closed");$("#dHist").textContent="Hide chat";$("#dHist").setAttribute("aria-expanded","true");renderChat();padDock()}
 $("#dHist").onclick=()=>{if($("#dock").classList.contains("closed"))openDock();else{$("#dock").classList.add("closed");$("#dHist").textContent="Show chat";$("#dHist").setAttribute("aria-expanded","false");padDock()}};
 $("#dSet").onclick=()=>{const h=!$("#dOpts").hidden;$("#dOpts").hidden=h;$("#dSet").setAttribute("aria-expanded",String(!h));padDock()};
@@ -894,15 +969,27 @@ function padDock(){document.body.style.paddingBottom=($("#dock").offsetHeight+24
 const dockRO=new ResizeObserver(padDock);dockRO.observe($("#dock"));
 setInterval(()=>{const d=$("#dstat");d.textContent=busy?"Working on your request…":(dk&&dk.childProcess?"Ready · runs on your PC":"Ready");d.classList.toggle("on",busy)},800);
 
-/* voice input */
-let dict=null,dictBase="";
+/* voice input: Claude dictation in the browser, Windows speech recognition in the installed app */
+let dict=null,dictBase="",winRec=null,winMic=false;
+const PH="Tell the floor manager what you need…";
+function micState(on){const m=$("#mic");m.classList.toggle("on",on);m.setAttribute("aria-pressed",String(on));$("#cin").placeholder=on?"Listening… speak now":PH}
 (async()=>{try{dict=window.claude&&await window.claude.use("dictation")}catch(e){}if(!dict)return;
-  const m=$("#mic");m.hidden=false;
+  $("#mic").hidden=false;
   dict.onPartial(({text})=>{$("#cin").value=(dictBase+" "+text).trim()});
   dict.onFinal(({text})=>{dictBase=(dictBase+" "+text).trim();$("#cin").value=dictBase});
-  dict.onState(({state})=>{const on=state==="listening";m.classList.toggle("on",on);m.setAttribute("aria-pressed",on);if(!on){$("#cin").placeholder="e.g. Plan a launch for my app and split it across the team"}else $("#cin").placeholder="Listening…"});
+  dict.onState(({state})=>micState(state==="listening"));
 })();
-$("#mic").onclick=()=>{if(!dict)return;if($("#mic").classList.contains("on")){dict.stop().catch(()=>{});return}
+const WIN_SPEECH=`$ErrorActionPreference='Stop';Add-Type -AssemblyName System.Speech;$r=New-Object System.Speech.Recognition.SpeechRecognitionEngine;$r.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar));$r.SetInputToDefaultAudioDevice();$r.InitialSilenceTimeout=[TimeSpan]::FromSeconds(8);$r.EndSilenceTimeout=[TimeSpan]::FromSeconds(1.2);[Console]::Out.WriteLine('READY');while($true){$x=$r.Recognize();if($x -eq $null){break};[Console]::Out.WriteLine($x.Text)}`;
+async function enableWinMic(){if(!dk||!dk.childProcess)return;const plat=await dk.os.platform().catch(()=>"");if(plat!=="win32")return;winMic=true;$("#mic").hidden=false;$("#mic").title="Speak to the floor manager (Windows speech recognition)"}
+function startWinMic(){dictBase=$("#cin").value.trim();micState(true);let buf="",errTxt="";
+  const p=dk.childProcess.spawn("powershell.exe",["-NoProfile","-NonInteractive","-Command",WIN_SPEECH]);winRec=p;
+  p.stdout.on("data",ch=>{buf+=ch;let i;while((i=buf.indexOf("\n"))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line||line==="READY")continue;dictBase=(dictBase+" "+line).trim();$("#cin").value=dictBase}});
+  p.stderr.on("data",ch=>{errTxt+=ch});
+  p.on("error",e=>{errTxt+=e.message});
+  p.on("exit",()=>{winRec=null;micState(false);if(errTxt&&!$("#cin").value)$("#cin").placeholder=/recognizer|SetInputToDefaultAudioDevice|audio/i.test(errTxt)?"No microphone or speech recognizer found. Try Win+H for Windows voice typing.":"Voice input stopped. Try Win+H for Windows voice typing.";$("#cin").focus()})}
+$("#mic").onclick=()=>{
+  if(winMic){if(winRec){winRec.kill().catch(()=>{});return}if(dk.permissions)dk.permissions.state("full-access").then(st=>{if(st==="granted")startWinMic();else{$("#cin").placeholder="Press Allow full access to Claude at the top to use the mic here.";$("#sAccess").hidden=false}}).catch(()=>startWinMic());else startWinMic();return}
+  if(!dict)return;if($("#mic").classList.contains("on")){dict.stop().catch(()=>{});return}
   dictBase=$("#cin").value.trim();dict.start().catch(e=>{if(e&&e.code==="not_granted"){$("#mic").hidden=true}})};
 
 /* desktop app */
@@ -914,7 +1001,7 @@ function drawIcon(){const c=document.createElement("canvas");c.width=c.height=25
   g.fillStyle="#ff6e4d";g.beginPath();g.arc(190,82,20,0,7);g.fill();return c.toDataURL("image/png")}
 (async()=>{try{
   const d=window.claude&&await window.claude.use("desktop");if(!d)return;
-  if(d.app&&d.app.dock){dk=d;d.app.dock.setIcon(drawIcon()).catch(()=>{});addRunTool();startSessions();return}
+  if(d.app&&d.app.dock){dk=d;enableWinMic();d.app.dock.setIcon(drawIcon()).catch(()=>{});addRunTool();startSessions();return}
   const b=$("#inst");
   const offer=s=>{if(s==="opened"||s==="cancelled")return;const open=s==="installed"&&d.install.open;
     if(open||s==="available"){b.hidden=false;b.textContent=open?"Open app":"Install as app";b.onclick=()=>d.install[open?"open":"request"]().then(offer,()=>{})}else b.hidden=true};
