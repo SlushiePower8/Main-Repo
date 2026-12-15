@@ -243,6 +243,15 @@ body{padding-bottom:150px}
 .ask .wave{animation:wave 1s ease-in-out infinite;transform-origin:50% 100%}.ask .bang{animation:bob 1s ease-in-out infinite}
 @keyframes wave{50%{transform:rotate(-12deg)}}
 .pod .now em{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.side{display:grid;gap:16px}
+#tokPanel{min-height:0}
+.tbig{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.tbig b{font:600 34px/1 "Chakra Petch",sans-serif}.tbig span{color:var(--dim);font-size:13px}
+.tsplit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;margin:10px 0;font-size:13px}.tsplit div{display:flex;justify-content:space-between;border-bottom:1px dashed var(--line);padding:3px 0}.tsplit b{font-weight:600}
+.tbars{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;align-items:end;height:90px;margin-top:6px}
+.tbars div{display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end}
+.tbars i{display:block;width:100%;border-radius:4px 4px 0 0;background:var(--acc);min-height:2px}.tbars .now i{background:var(--hot)}
+.tbars span{font-size:11px;color:var(--dim)}
+.tcrew{margin-top:12px;display:grid;gap:4px;font-size:13px}.tcrew div{display:flex;justify-content:space-between;gap:8px}.tcrew span{color:var(--dim)}
 footer{color:var(--dim);font-size:13px;padding:0 20px 32px;max-width:1240px;margin:0 auto}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -260,10 +269,17 @@ footer{color:var(--dim);font-size:13px;padding:0 20px 32px;max-width:1240px;marg
     <h2>The floor</h2><p class="hint">Each desk is a crew of Claude sessions working toward one goal. Working crews type away; idle crews nap.</p>
     <div id="pods"></div>
   </div>
+  <div class="side">
   <div class="panel" id="activePanel">
     <h2>Active work</h2>
     <p class="hint">Running and review tasks, newest first. Finished work goes to the recycling bin.</p>
     <div id="active"></div>
+  </div>
+  <div class="panel" id="tokPanel">
+    <h2>Token usage</h2>
+    <p class="hint" id="tokHint">Counted from the Claude Code sessions on your PC. Opens up once the desktop app has full access.</p>
+    <div id="tok"></div>
+  </div>
   </div>
 </div></section>
 
@@ -536,7 +552,7 @@ function renderChat(){
     +list.map(m=>`<div class="msg ${m.role==="user"?"me":m.role==="act"?"act":"fm"}">${esc(m.text)}</div>`).join("")+(busy?`<div class="msg fm" id="live">${esc(liveText||"Thinking…")}</div>`:"");
   if(stick||busy)box.scrollTop=box.scrollHeight;
 }
-function render(){renderStats();renderPods();renderFilter();renderBoard();renderActive();renderChat();
+function render(){renderStats();renderPods();renderFilter();renderBoard();renderActive();renderChat();renderTokens();
   $("#foot").textContent=loaded?(agents.length||tasks.length?"":"Your floor is empty. Add an agent, then a task, to get started."):"Loading saved data…"}
 
 /* task dialog */
@@ -740,9 +756,10 @@ async function runTask(t,opt){
   const resume=opt.resume&&/^[0-9a-f-]{36}$/i.test(opt.resume)?opt.resume:null;
   const allow=(opt.allow||[]).filter(x=>/^[A-Za-z][\w-]*$/.test(x));
   const allowAll=[...new Set([...(prev.allowed||[]).filter(x=>/^[A-Za-z][\w-]*$/.test(x)),...allow])];
-  let out=resume?(prev.output||"")+`\n$ claude -p --resume … ${allowAll.length?"(allowed: "+allowAll.join(", ")+")":""}\n`:`$ claude -p --permission-mode ${mode}   (in ${cwd})\n`,last=0,sid=resume||"",op="Starting up",opd="",denials=[],result="";
+  let out=resume?(prev.output||"")+`\n$ claude -p --resume … ${allowAll.length?"(allowed: "+allowAll.join(", ")+")":""}\n`:`$ claude -p --permission-mode ${mode}   (in ${cwd})\n`,last=0,sid=resume||"",op="Starting up",opd="",denials=[],result="",runUse=null;
   const save=(state,force)=>{const cur=tasks.find(x=>x.id===t.id)||t;
-    cur.run={state,mode,cwd,sid,op,opd,allowed:allowAll,denials,result:result.slice(0,1500),output:out.slice(-8000),startedAt:state==="running"&&cur.run&&cur.run.state==="running"?cur.run.startedAt:(cur.run&&cur.run.startedAt)||Date.now(),endedAt:state==="running"?null:Date.now()};
+    const pu=prev.usage||{in:0,out:0,cr:0,cw:0,cost:0},use=runUse?{in:pu.in+runUse.in,out:pu.out+runUse.out,cr:pu.cr+runUse.cr,cw:pu.cw+runUse.cw,cost:+(pu.cost+runUse.cost).toFixed(4)}:pu;
+    cur.run={state,mode,cwd,sid,op,opd,usage:use,allowed:allowAll,denials,result:result.slice(0,1500),output:out.slice(-8000),startedAt:state==="running"&&cur.run&&cur.run.state==="running"?cur.run.startedAt:(cur.run&&cur.run.startedAt)||Date.now(),endedAt:state==="running"?null:Date.now()};
     cur.updated=Date.now();if(force||Date.now()-last>2500){last=Date.now();put("tasks",cur)}render();if(editT&&editT.id===cur.id&&$("#dT").open){$("#rOut").hidden=false;$("#rOut").textContent=out.slice(-8000);$("#rOut").scrollTop=1e9}};
   const log=x=>{out+=x;save("running")};
   const args=["-p",...(resume?["--resume",resume]:[]),"--permission-mode",mode,...(allowAll.length?["--allowedTools",allowAll.join(",")]:[]),"--output-format","stream-json","--verbose"];
@@ -755,7 +772,7 @@ async function runTask(t,opt){
       if(m.type==="assistant"&&m.message&&Array.isArray(m.message.content))for(const c of m.message.content){
         if(c.type==="text"&&c.text){op=op==="Starting up"?"Thinking":op;log(c.text+"\n")}
         else if(c.type==="tool_use"){op=opOf(c.name);opd=what(c.name,c.input);log("→ "+c.name+(opd?" "+opd:"")+"\n")}}
-      else if(m.type==="result"){result=m.result||"";denials=(m.permission_denials||[]).slice(0,6).map(d=>({tool:String(d.tool_name||"").slice(0,60),what:what(d.tool_name,d.tool_input)}));if(m.is_error)log("Error: "+(m.result||m.subtype)+"\n")}
+      else if(m.type==="result"){result=m.result||"";if(m.usage){const u=m.usage;runUse={in:u.input_tokens||0,out:u.output_tokens||0,cr:u.cache_read_input_tokens||0,cw:u.cache_creation_input_tokens||0,cost:m.total_cost_usd||0}}denials=(m.permission_denials||[]).slice(0,6).map(d=>({tool:String(d.tool_name||"").slice(0,60),what:what(d.tool_name,d.tool_input)}));if(m.is_error)log("Error: "+(m.result||m.subtype)+"\n")}
     }catch(e){log(line+"\n")}}});
   p.stderr.on("data",ch=>log(ch));
   p.on("error",e=>{log("Couldn't start Claude Code: "+e.message+"\nMake sure Claude Code is installed and the claude command works in a terminal.\n")});
@@ -787,8 +804,9 @@ async function scanSessions(){
       for(const f of await dk.fs.readdir(dir).catch(()=>[])){if(!f.isFile||!f.name.endsWith(".jsonl"))continue;const id=f.name.slice(0,-6);if(!/^[0-9a-f-]{36}$/i.test(id))continue;
         const st=await dk.fs.stat(dir+sep+f.name).catch(()=>null);if(st)files.push({id,path:dir+sep+f.name,dir:d.name,mtime:st.mtimeMs,size:st.size})}}
     files.sort((a,b)=>b.mtime-a.mtime);
-    const out=[];
-    for(const f of files.slice(0,40)){
+    const out=[],cut=Date.now()-8*864e5,days={},seen=new Set();
+    const dkey=ms=>{const d=new Date(ms);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+    for(const [fi,f] of files.entries()){if(fi>=40&&(f.mtime<cut||fi>=200))break;
       let title="",cwd="",last="",n=0,summary="";
       if(f.size<6e6){const txt=await dk.fs.readFile(f.path,"utf8").catch(()=>"");
         for(const line of txt.split("\n")){if(!line)continue;let m;try{m=JSON.parse(line)}catch(e){continue}
@@ -796,9 +814,13 @@ async function scanSessions(){
           if(m.cwd&&!cwd)cwd=m.cwd;
           if(m.type==="user"&&m.message&&!m.isMeta){const c=m.message.content;const t=typeof c==="string"?c:Array.isArray(c)?(c.find(x=>x.type==="text")||{}).text||"":"";
             if(t&&!t.startsWith("<")){n++;if(!title)title=t}}
+          if(m.type==="assistant"&&m.message&&m.message.usage&&m.timestamp){const ts=Date.parse(m.timestamp),k=m.message.id||m.uuid;if(ts>=cut&&k&&!seen.has(k)){seen.add(k);const u=m.message.usage,d=days[dkey(ts)]||(days[dkey(ts)]={in:0,out:0,cr:0,cw:0,msgs:0});
+            d.in+=u.input_tokens||0;d.out+=u.output_tokens||0;d.cr+=u.cache_read_input_tokens||0;d.cw+=u.cache_creation_input_tokens||0;d.msgs++}}
           if(m.type==="assistant"&&m.message&&Array.isArray(m.message.content)){const t=m.message.content.filter(x=>x.type==="text").map(x=>x.text).join(" ");if(t)last=t}}}
+      if(fi>=40)continue;
       out.push({id:f.id,title:(summary||title||"Session in "+f.dir).replace(/\s+/g," ").slice(0,120),cwd:cwd||"",last:last.replace(/\s+/g," ").slice(0,240),n,mtime:f.mtime})}
     sessions=out;renderSessions();
+    const ud={id:"usage",days,updated:Date.now()};const prevU=JSON.stringify((usageDoc||{}).days||{});usageDoc=ud;if(JSON.stringify(days)!==prevU)put("stats",ud);renderTokens();
     $("#sHint").textContent=`${files.length} Claude Code session${files.length===1?"":"s"} on this PC. Showing the ${out.length} most recent. Continue one, or open it in a terminal.`;
     if($("#sAuto").checked)syncSessions();
     scanDefs().catch(()=>{});
@@ -942,6 +964,23 @@ async function publishSelf(t){const crew=agent(t.agentId),home=await dk.os.homed
   t.run={...t.run,reviewed:true,published:Date.now()};move(t,{status:"done"});say("act",`Published the crew's change: ${t.title}`);
   await new Promise(r=>setTimeout(r,1500));await art.publish(html)}
 
+/* token usage */
+let usageDoc=null;
+const fmt=n=>n>=1e9?(n/1e9).toFixed(2)+"B":n>=1e6?(n/1e6).toFixed(1)+"M":n>=1e3?(n/1e3).toFixed(1)+"K":String(n);
+function renderTokens(){
+  const box=$("#tok");if(!box)return;const days=(usageDoc&&usageDoc.days)||{};
+  const dk2=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+  const list=[];for(let i=6;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);const k=dk2(d),v=days[k]||{in:0,out:0,cr:0,cw:0,msgs:0};list.push({k,d,v,t:v.in+v.out+v.cr+v.cw})}
+  const today=list[6].v,tt=list[6].t,week=list.reduce((a,x)=>a+x.t,0),max=Math.max(1,...list.map(x=>x.t));
+  const crews=workers().map(a=>{let tok=0,cost=0;for(const t of tasks)if(t.agentId===a.id&&t.run&&t.run.usage){const u=t.run.usage;tok+=u.in+u.out+u.cr+u.cw;cost+=u.cost||0}return{a,tok,cost}}).filter(x=>x.tok).sort((x,y)=>y.tok-x.tok);
+  if(!usageDoc&&!crews.length){box.innerHTML='<div class="empty">No usage counted yet.</div>';return}
+  $("#tokHint").textContent=usageDoc?"Counted from the Claude Code sessions on your PC, updated "+rel(usageDoc.updated)+". Your plan's limits aren't visible from here.":"From sessions run from this command center.";
+  box.innerHTML=`<div class="tbig"><b>${fmt(tt)}</b><span>tokens today · ${fmt(week)} this week</span></div>
+  <div class="tsplit"><div><span>Input</span><b>${fmt(today.in)}</b></div><div><span>Output</span><b>${fmt(today.out)}</b></div><div><span>Cache reads</span><b>${fmt(today.cr)}</b></div><div><span>Cache writes</span><b>${fmt(today.cw)}</b></div></div>
+  <div class="tbars" role="img" aria-label="Tokens per day for the last 7 days">${list.map((x,i)=>`<div class="${i===6?"now":""}" title="${x.k}: ${fmt(x.t)} tokens"><i style="height:${Math.round(x.t/max*70)}px"></i><span>${i===6?"Today":x.d.toLocaleDateString(undefined,{weekday:"short"})}</span></div>`).join("")}</div>
+  ${crews.length?`<div class="tcrew"><b>By crew, from this command center</b>${crews.slice(0,5).map(c=>`<div><span>${esc(c.a.name)}</span>${fmt(c.tok)}${c.cost?" · $"+c.cost.toFixed(2):""}</div>`).join("")}</div>`:""}`;
+}
+
 /* agent pop-ups: authorizations and reviews */
 const tk=id=>tasks.find(x=>x.id===id);
 const needPC=b=>{const bb=b.closest(".bub");const p=bb.querySelector(".pcnote")||Object.assign(document.createElement("p"),{className:"pcnote"});p.textContent="Open the command center in the desktop app to continue this on your PC.";bb.appendChild(p)};
@@ -1022,6 +1061,7 @@ const timer=setTimeout(()=>{if(!loaded){loaded=true;render()}},10000);
     sub("tasks",d=>{tasks=d});
     sub("groups",d=>{groups=d.sort((a,b)=>(a.created||0)-(b.created||0))});
     sub("chat",d=>{chat=d.sort((a,b)=>a.at-b.at)});
+    sub("stats",d=>{const u=d.find(x=>x.id==="usage");if(u)usageDoc=u});
     sub("prompts",d=>{prompts=d.sort((a,b)=>(a.created||0)-(b.created||0));renderLib()});
   }catch(e){loaded=true;clearTimeout(timer);render()}
 })();
