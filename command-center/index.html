@@ -134,6 +134,7 @@ dialog input,dialog select,dialog textarea{border:1px solid var(--line);backgrou
 .feed li{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;padding:8px 10px;border-radius:8px;background:var(--bg);border:1px solid var(--line);border-left:3px solid var(--k);cursor:pointer;font-size:14px}
 .feed li small{grid-column:2;color:var(--dim);font-size:12px}
 .feed li span{font-size:11px;font-weight:600;color:var(--k)}
+.feed li .say,.task .say{grid-column:2;margin:2px 0 0;font-size:13px;line-height:1.4;color:var(--fg,inherit);opacity:.85;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .bin{margin-top:14px;border:1px dashed var(--line);border-radius:10px}
 .bin summary{cursor:pointer;padding:10px 12px;min-height:44px;display:flex;align-items:center;gap:8px;font-weight:600;color:var(--dim)}
 .bin summary svg{width:18px;height:18px}
@@ -578,14 +579,14 @@ function renderBoard(){
     if(!list.length&&!ln.k&&view!=="status"&&!tasks.some(t=>!(t[ln.f])))return"";
     return `<div class="col" data-f="${ln.f}" data-k="${esc(ln.k)}" style="--k:${ln.c}"><h3>${esc(ln.l)}<span>${list.length}${ln.g?` <button class="gx" data-g="${esc(ln.k)}" aria-label="Edit workstream">Edit</button>`:""}</span></h3>${list.map(t=>{
       const i=COLS.findIndex(c=>c[0]===t.status),g=groups.find(x=>x.id===t.groupId);
-      return `<div class="task" draggable="true" tabindex="0" data-t="${esc(t.id)}" style="--k:${SCOL[t.status]||"var(--dim)"}"><b>${esc(t.title)}</b>
+      return `<div class="task" draggable="true" tabindex="0" data-t="${esc(t.id)}" style="--k:${SCOL[t.status]||"var(--dim)"}"><b>${esc(t.title)}</b>${lastSay(t)?`<p class="say">${esc(lastSay(t))}</p>`:""}
       <div class="meta">${t.priority==="high"?'<span class="high">High</span>':t.priority==="low"?"<span>Low</span>":""}
       ${view!=="agent"?`<span>${esc((agent(t.agentId)||{}).name||"Unassigned")}</span>`:""}
       ${view!=="status"?`<span>${COLS[i]?COLS[i][1]:""}</span>`:""}
       ${g&&view!=="group"?`<span class="ws">${esc(g.name)}</span>`:""}
       ${t.src==="claude"?'<span class="syn">Synced from Claude</span>':""}
       ${t.pendingRun?'<span class="rchip running">Waiting for your PC</span>':""}
-      ${t.run?`<span class="rchip ${esc(t.run.state)}">${t.run.state==="running"?"Claude Code running":t.run.state==="done"?"Claude Code finished":"Claude Code run failed"}</span>`:""}
+      ${t.run?`<span class="rchip ${esc(t.run.state)}">${t.run.state==="running"?(t.by==="chat"?"Claude replying":t.run.cloud?"Running in the cloud":"Claude Code running"):t.run.state==="done"?(t.by==="chat"?"Claude replied":"Claude Code finished"):t.run.state==="needs_auth"?"Needs your OK":"Claude Code run failed"}</span>`:""}
       ${i>=0&&i<3?`<button class="nx" data-nx="${esc(t.id)}" aria-label="Move to ${COLS[i+1][1]}">${COLS[i+1][1]} →</button>`:""}</div></div>`}).join("")||'<div class="empty">Nothing here</div>'}</div>`}).join("")
     ||'<div class="empty">No workstreams yet. Press New workstream, or ask the floor manager to set some up.</div>';
 }
@@ -594,10 +595,10 @@ function renderActive(){
   const feed=tasks.filter(t=>t.status==="running"||t.status==="review").sort((x,y)=>(y.updated||0)-(x.updated||0)).slice(0,12);
   const done=tasks.filter(t=>t.status==="done").sort((x,y)=>(y.updated||0)-(x.updated||0));
   const binOpen=$("#bin")?$("#bin").open:false;
-  $("#active").innerHTML=(feed.length?`<ul class="feed">${feed.map(t=>`<li data-t="${esc(t.id)}" tabindex="0" style="--k:${SCOL[t.status]}"><span>${t.status==="running"?"Running":"Review"}</span>${esc(t.title)}<small>${esc(an(t.agentId))}${t.priority==="high"?" · High priority":t.priority==="low"?" · Low priority":""}${t.run&&t.run.state==="running"?" · Claude Code running":""}</small></li>`).join("")}</ul>`
+  $("#active").innerHTML=(feed.length?`<ul class="feed">${feed.map(t=>`<li data-t="${esc(t.id)}" tabindex="0" style="--k:${SCOL[t.status]}"><span>${t.status==="running"?"Running":"Review"}</span>${esc(t.title)}<small>${esc(an(t.agentId))}${t.priority==="high"?" · High priority":t.priority==="low"?" · Low priority":""}${t.run&&t.run.state==="running"?" · "+esc(t.run.op||"Claude is working"):""}</small>${lastSay(t)?`<p class="say">${esc(lastSay(t))}</p>`:t.run&&t.run.state==="running"?'<p class="say">Thinking…</p>':""}</li>`).join("")}</ul>`
     :'<div class="empty">Nothing running right now. Ask the floor manager to hand out work.</div>')
     +`<details class="bin" id="bin"${binOpen?" open":""}><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg>Recycling bin · ${done.length} done</summary>
-    <ul>${done.map(t=>`<li><b data-t="${esc(t.id)}">${esc(t.title)}</b><button type="button" data-restore="${esc(t.id)}">Restore</button></li>`).join("")||'<li>Empty</li>'}</ul></details>`;
+    <ul>${done.map(t=>`<li><b data-t="${esc(t.id)}" title="${esc(lastSay(t))}">${esc(t.title)}</b><button type="button" data-restore="${esc(t.id)}">Restore</button></li>`).join("")||'<li>Empty</li>'}</ul></details>`;
 }
 function renderStats(){
   const n=s=>tasks.filter(t=>t.status===s).length;
@@ -698,7 +699,6 @@ document.addEventListener("click",e=>{
 document.addEventListener("keydown",e=>{if(e.key!=="Enter"&&e.key!==" ")return;const el=document.activeElement;
   if(el&&(el.matches(".task")||el.matches(".feed li")||el.matches(".pod[data-a]"))){e.preventDefault();el.click()}});
 function move(t,ch){Object.assign(t,ch,{updated:Date.now()});
-  if(ch.agentId&&t.status==="queued")t.status="running";
   if(t.status==="running"&&t.agentId){const a=agent(t.agentId);if(a&&a.status!=="busy"&&a.status!=="offline"){a.status="busy";a.updated=Date.now();put("agents",a)}}
   put("tasks",t);render()}
 let drag=null;
@@ -712,6 +712,21 @@ document.addEventListener("drop",e=>{if(!drag)return;const z=zoneOf(e);const t=t
 /* floor manager */
 let busy=false,liveText="";
 function say(role,text){const m={id:uid(),role,text:String(text).slice(0,4000),at:Date.now()};chat.push(m);put("chat",m);renderChat()}
+/* every request to the floor manager is a task that mirrors Claude's reply as it streams */
+const liveAt={};
+function liveTask(text){const t={id:uid(),created:Date.now(),updated:Date.now(),title:text.replace(/\s+/g," ").trim().slice(0,140),detail:"",priority:"normal",status:"running",agentId:"manager",groupId:null,by:"chat",src:"claude",
+    run:{state:"running",op:"Thinking",opd:"",output:"",result:"",startedAt:Date.now(),endedAt:null}};
+  tasks.push(t);put("tasks",t);render();return t}
+function liveUpdate(t,text,op,force){if(!t)return;const cur=tasks.find(x=>x.id===t.id)||t;
+  if(text!=null)cur.run.output=String(text).slice(-8000);if(op)cur.run.op=op;cur.updated=Date.now();
+  if(force||Date.now()-(liveAt[cur.id]||0)>1200){liveAt[cur.id]=Date.now();put("tasks",cur)}
+  renderActive();renderBoard();if(editT&&editT.id===cur.id&&$("#dT").open){$("#rOut").hidden=false;$("#rOut").textContent=cur.run.output;$("#rOut").scrollTop=1e9}}
+function liveEnd(t,text,ok,extra){if(!t)return;const cur=tasks.find(x=>x.id===t.id)||t;text=String(text||"");
+  cur.run={...cur.run,state:ok?"done":"failed",op:ok?"Answered":"Stopped",output:text.slice(-8000),result:text.slice(0,1500),endedAt:Date.now()};
+  cur.detail=text.slice(0,2000);cur.status=ok?"done":"review";if(extra)Object.assign(cur,extra);cur.updated=Date.now();delete liveAt[cur.id];put("tasks",cur);render();
+  if(editT&&editT.id===cur.id&&$("#dT").open)showRun(cur)}
+const lastSay=t=>{const r=t.run;if(!r)return"";const src=r.state==="running"?(r.output||""):(r.result||r.output||"");
+  const ls=src.split("\n").map(l=>l.trim()).filter(l=>l&&!/^(→|\$ claude|Finished\.|Stopped)/.test(l));return (ls[ls.length-1]||"").slice(0,220)};
 function boardSnapshot(){
   return {agents:workers().map(a=>({id:a.id,name:a.name,role:a.role||"",status:a.status,selfEdits:!!a.selfRepo})),
     workstreams:groups.map(g=>({id:g.id,name:g.name})),
@@ -723,20 +738,20 @@ const S=(p,r)=>({type:"object",properties:p,required:r||[]});
 const tools=[
   {name:"get_board",description:"Read every agent, workstream and task on the board right now.",inputSchema:S({}),execute:()=>boardSnapshot()},
   {name:"create_task",description:"Create a task with a complete Claude Code prompt. When 'Run every request' is on, it is sent to Claude Code on the person's PC automatically.",
-    inputSchema:S({title:{type:"string"},prompt:{type:"string",description:"A complete, self-contained, actionable prompt for Claude Code: the goal, the concrete steps or acceptance criteria, which files or folder if known, and what to report back. Write it as you would type it to Claude Code."},detail:{type:"string"},folder:{type:"string",description:"folder on the person's PC where Claude Code should run, e.g. ~/projects/app. Each folder is one desk on the floor."},agent:{type:"string",description:"crew id or exact name (optional when folder is given)"},workstream:{type:"string",description:"workstream id or exact name"},priority:{type:"string",enum:["high","normal","low"]},status:{type:"string",enum:["queued","running","review","done"]}},["title"]),
+    inputSchema:S({title:{type:"string"},prompt:{type:"string",description:"A complete, self-contained, actionable prompt for Claude Code: the goal, the concrete steps or acceptance criteria, which files or folder if known, and what to report back. Write it as you would type it to Claude Code."},detail:{type:"string"},folder:{type:"string",description:"folder on the person's PC where Claude Code should run, e.g. ~/projects/app. Each folder is one desk on the floor."},agent:{type:"string",description:"crew id or exact name (optional when folder is given)"},workstream:{type:"string",description:"workstream id or exact name"},priority:{type:"string",enum:["high","normal","low"]}},["title"]),
     execute:i=>{const a=findAgent(i.agent)||crewByFolder(i.folder),g=findGroup(i.workstream);
-      const t={id:uid(),created:Date.now(),updated:Date.now(),title:String(i.title).slice(0,140),detail:String(i.detail||"").slice(0,2000),priority:PR[i.priority]!=null?i.priority:"normal",status:COLS.some(c=>c[0]===i.status)?i.status:"queued",agentId:a?a.id:null,groupId:g?g.id:null,by:"manager"};
+      const t={id:uid(),created:Date.now(),updated:Date.now(),title:String(i.title).slice(0,140),detail:String(i.detail||"").slice(0,2000),priority:PR[i.priority]!=null?i.priority:"normal",status:"queued",agentId:a?a.id:null,groupId:g?g.id:null,by:"manager"};
       if(i.prompt){t.prompt=String(i.prompt).slice(0,8000);if(!t.detail)t.detail=t.prompt.slice(0,2000)}
       const o=mOpts();if(o.auto&&t.prompt){t.pendingRun=true;t.runCwd=i.folder?String(i.folder).slice(0,300):(a&&a.cwd)||o.cwd;t.runMode=o.mode}
-      tasks.push(t);move(t,a?{agentId:a.id}:{});
+      tasks.push(t);Object.assign(t,a?{agentId:a.id}:{});put("tasks",t);render();
       say("act",t.pendingRun?`Claude Code prompt for "${t.title}"${a?" ("+a.name+")":""}: ${t.prompt.slice(0,240)}${t.prompt.length>240?"…":""}`:`Created "${t.title}"${a?" for "+a.name:""}`);
       if(t.pendingRun)pickUp();
       return{ok:true,id:t.id,willRun:!!t.pendingRun,runsNow:!!(dk&&dk.childProcess)}}},
-  {name:"update_task",description:"Change a task: reassign it, move it to another status or workstream, change priority, title or details.",
-    inputSchema:S({id:{type:"string"},title:{type:"string"},detail:{type:"string"},agent:{type:"string",description:"agent id or exact name, or 'none' to unassign"},workstream:{type:"string",description:"workstream id or exact name, or 'none'"},priority:{type:"string",enum:["high","normal","low"]},status:{type:"string",enum:["queued","running","review","done"]}},["id"]),
+  {name:"update_task",description:"Change a task: reassign it, close it (done) or put it back in the queue, change workstream, priority or title. Running and Review come only from real Claude sessions, so you can't set them.",
+    inputSchema:S({id:{type:"string"},title:{type:"string"},agent:{type:"string",description:"agent id or exact name, or 'none' to unassign"},workstream:{type:"string",description:"workstream id or exact name, or 'none'"},priority:{type:"string",enum:["high","normal","low"]},status:{type:"string",enum:["queued","done"]}},["id"]),
     execute:i=>{const t=tasks.find(x=>x.id===i.id);if(!t)throw new Error("No task with that id");const ch={};
-      if(i.title)ch.title=String(i.title).slice(0,140);if(i.detail!=null)ch.detail=String(i.detail).slice(0,2000);
-      if(PR[i.priority]!=null)ch.priority=i.priority;if(COLS.some(c=>c[0]===i.status))ch.status=i.status;
+      if(i.title)ch.title=String(i.title).slice(0,140);
+      if(PR[i.priority]!=null)ch.priority=i.priority;if(i.status==="queued"||i.status==="done")ch.status=i.status;
       if(i.agent){if(i.agent==="none")ch.agentId=null;else{const a=findAgent(i.agent);if(!a)throw new Error("No agent called "+i.agent);ch.agentId=a.id}}
       if(i.workstream){if(i.workstream==="none")ch.groupId=null;else{const g=findGroup(i.workstream);if(!g)throw new Error("No workstream called "+i.workstream);ch.groupId=g.id}}
       move(t,ch);say("act",`Updated "${t.title}"`);return{ok:true}}},
@@ -774,22 +789,26 @@ async function send(text){
   if(dk&&dk.childProcess){say("user",text.trim());busy=true;liveText="";renderChat();renderPods();$("#csend").disabled=true;
     let sid="";try{if(localStorage.getItem("hq-mgr-v")!==MGR_V){localStorage.removeItem("hq-mgr-sid");localStorage.setItem("hq-mgr-v",MGR_V)}sid=localStorage.getItem("hq-mgr-sid")||""}catch(e){}
     const hist=sid?null:[...chat].filter(m=>m.role==="user"||m.role==="fm").sort((a,b)=>a.at-b.at).slice(-9,-1).map(m=>({role:m.role,content:m.text}));
+    curLive=liveTask(text.trim());
     let r=await sendLocal(text.trim(),hist);if(r.retry)r=await sendLocal(text.trim(),hist);
-    busy=false;liveText="";
-    if(r.err)say("fm","I couldn't start Claude Code on your PC: "+r.err);
-    else{if(r.text||!(r.delegates.length||r.actions.length))say("fm",r.text||"Done.");for(const j of r.delegates)delegate(j);for(const j of r.actions)await doAction(j)}
+    busy=false;liveText="";const lt=curLive;curLive=null;
+    if(r.err){say("fm","I couldn't start Claude Code on your PC: "+r.err);liveEnd(lt,"Couldn't start Claude Code: "+r.err,false)}
+    else{const reply=r.text||(r.delegates.length||r.actions.length?"":"Done.");if(reply)say("fm",reply);
+      const extra=r.delegates.length?"\n\nHanded to "+r.delegates.length+" cloud agent"+(r.delegates.length===1?"":"s")+": "+r.delegates.map(j=>j.title||"task").join("; "):"";
+      liveEnd(lt,(reply||"Done.")+extra,true);for(const j of r.delegates)delegate(j);for(const j of r.actions)await doAction(j)}
     $("#csend").disabled=false;render();return}
   const s=await window.claude?.use?.("sample").catch(()=>null);
   say("user",text.trim());
   if(!s){say("fm","I can't reach Claude from this view. Open the page while signed in to claude.ai (or in the desktop app) to talk to me.");return}
   busy=true;liveText="";renderChat();renderPods();$("#csend").disabled=true;
+  const lt=liveTask(text.trim());
   const hist=[...chat].filter(m=>m.role!=="act").sort((a,b)=>a.at-b.at).slice(-16).map(m=>({role:m.role==="user"?"user":"assistant",content:m.text}));
   while(hist.length&&hist[0].role!=="user")hist.shift();
   hist[0]={role:"user",content:SYS+SYSX+"\n\nToday is "+new Date().toDateString()+".\n\n"+hist[0].content};
   try{
-    const r=await s(hist,{tools,cache:false,onText:({text})=>{liveText=text;const l=$("#live");if(l)l.textContent=text;$("#chat").scrollTop=$("#chat").scrollHeight}});
-    busy=false;say("fm",r.text||"Done.");
-  }catch(e){busy=false;say("fm",e&&e.code==="rate_limited"?"I'm being rate limited. Give me a minute and try again.":e&&e.code==="not_granted"?"I need your permission to use Claude on this page. Send again and allow it when asked.":"Something went wrong: "+(e&&e.message||e))}
+    const r=await s(hist,{tools,cache:false,onText:({text})=>{liveText=text;const l=$("#live");if(l)l.textContent=text;$("#chat").scrollTop=$("#chat").scrollHeight;liveUpdate(lt,text,"Writing a reply")}});
+    busy=false;say("fm",r.text||"Done.");liveEnd(lt,r.text||"Done.",true);
+  }catch(e){busy=false;const m=e&&e.code==="rate_limited"?"I'm being rate limited. Give me a minute and try again.":e&&e.code==="not_granted"?"I need your permission to use Claude on this page. Send again and allow it when asked.":"Something went wrong: "+(e&&e.message||e);say("fm",m);liveEnd(lt,m,false)}
   $("#csend").disabled=false;render();
 }
 $("#cf").addEventListener("submit",e=>{e.preventDefault();if(dict&&dictLive){dictLive=false;dictBase="";micState(false);dict.stop().catch(()=>{})}if(vtOn&&dk&&dk.childProcess){vtOn=false;micState(false);dk.childProcess.spawn("powershell.exe",["-NoProfile","-NonInteractive","-WindowStyle","Hidden","-Command",WIN_H])}const v=$("#cin").value;$("#cin").value="";if(v.trim())openDock();send(v)});
@@ -802,12 +821,13 @@ let dk=null,instState="unavailable";const procs={};
 function showRun(t){
   const box=$("#runBox");box.hidden=!t;if(!t)return;
   const r=t.run,live=!!procs[t.id];
-  $("#rOut").hidden=!r;$("#rOut").textContent=r?(r.output||"")+(r.state==="running"&&!live?"\n(Running in the desktop app.)":""):"";
+  $("#rOut").hidden=!r;$("#rOut").textContent=r?(r.output||"")+(r.state==="running"&&!live&&t.by!=="chat"&&!r.cloud?"\n(Running in the desktop app.)":""):"";
   if(r)$("#rOut").scrollTop=1e9;
-  const can=!!(dk&&dk.childProcess);
+  const can=!!(dk&&dk.childProcess)&&t.by!=="chat";
   $("#runCtl").hidden=!can||live;$("#rGo").hidden=!can||live;$("#rStop").hidden=!live;
   $("#runNote").textContent=can?"Starts a real Claude Code session on your PC for this task. Its progress shows here and the task moves to Review when it finishes."
     :"Runs a real Claude Code session on your PC. Open this page in the installed desktop app to run it"+(instState==="available"?": press Install as app at the top first.":".");
+  if(t.by==="chat")$("#runNote").textContent=r&&r.state==="running"?"The floor manager is replying to this request. Its words show here as Claude writes them.":"The floor manager's reply to this request, exactly as Claude wrote it.";
   try{$("#rCwd").value=(r&&r.cwd)||t.runCwd||localStorage.getItem("hq-cwd")||"~"}catch(e){$("#rCwd").value="~"}
   $("#rMode").value=okMode((r&&r.mode)||mOpts().mode);
 }
@@ -1148,12 +1168,12 @@ function sendLocal(text,hist){
     const args=["-p",...(sid?["--resume",sid]:[]),"--permission-mode",o.mode,"--output-format","stream-json","--verbose"];
     let p;try{p=dk.childProcess.spawn("claude",args,{cwd,shell:true})}catch(e){return res({err:e.message})}
     mgrProc=p;let buf="",full="",result="",nsid="",errTxt="",isErr=false;
-    const show=()=>{liveText=full.split("\n").filter(l=>!/^\s*(DELEGATE|ACTION)\s*\{/.test(l)).join("\n");const l=$("#live");if(l)l.textContent=liveText;$("#chat").scrollTop=$("#chat").scrollHeight};
+    const show=()=>{liveText=full.split("\n").filter(l=>!/^\s*(DELEGATE|ACTION)\s*\{/.test(l)).join("\n");const l=$("#live");if(l)l.textContent=liveText;$("#chat").scrollTop=$("#chat").scrollHeight;liveUpdate(curLive,liveText,"Writing a reply")};
     p.stdout.on("data",ch=>{buf+=ch;let i;while((i=buf.indexOf("\n"))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line)continue;
       try{const m=JSON.parse(line);if(m.session_id)nsid=m.session_id;
         if(m.type==="assistant"&&m.message&&Array.isArray(m.message.content))for(const c of m.message.content){
           if(c.type==="text"&&c.text){full+=(full?"\n":"")+c.text;show()}
-          else if(c.type==="tool_use"){const d=what(c.name,c.input);mgrOp=opOf(c.name)+(d?" · "+d.slice(0,60):"");renderPods()}}
+          else if(c.type==="tool_use"){const d=what(c.name,c.input);mgrOp=opOf(c.name)+(d?" · "+d.slice(0,60):"");renderPods();liveUpdate(curLive,(liveText?liveText+"\n":"")+"→ "+c.name+(d?" "+d:""),opOf(c.name))}}
         else if(m.type==="result"){result=m.result||"";isErr=!!m.is_error}}catch(e){errTxt+=line+"\n"}}});
     p.stderr.on("data",ch=>{errTxt+=ch});
     p.on("error",e=>{errTxt+=e.message});
@@ -1167,7 +1187,7 @@ function sendLocal(text,hist){
       res({text:keep.join("\n").trim(),delegates:dl,actions:acts})});
     p.stdin.write(input).then(()=>p.stdin.end()).catch(()=>{});
   })}
-let mgrProc=null,mgrOp="",mgrCtx=null;const MGR_V="3";
+let mgrProc=null,mgrOp="",mgrCtx=null,curLive=null;const MGR_V="3";
 
 /* plugin browser: Claude Code plugins on this PC */
 let plData=null,plBusy={};const plMsg={};
@@ -1228,6 +1248,7 @@ async function cloudLaunch(t){
   p.on("exit",code=>{clearTimeout(kill);delete cloudBusy[t.id];const m=/claude\.ai\/code\/((?:session|cse)_[A-Za-z0-9]+)/.exec(out)||/Session ID:\s*((?:session|cse)_[A-Za-z0-9]+)/.exec(out);
     const aa=agent(id)||a,tt=tasks.find(x=>x.id===t.id)||t;
     if(m){aa.cloud={state:"running",sid:m[1],url:"https://claude.ai/code/"+m[1],repo:dir,at:Date.now()};say("act",`Started a cloud agent: "${tt.title}"`);
+      tt.run={state:"running",cloud:true,op:"Running in the cloud",opd:"",output:out.replace(/\x1b\[[0-9;]*m/g,"").trim().slice(-4000)+"\n\nCloud session: https://claude.ai/code/"+m[1],result:"",startedAt:Date.now(),endedAt:null};tt.updated=Date.now();put("tasks",tt);
       dk.notification&&dk.notification.show({body:"Cloud agent started: "+tt.title.slice(0,200)}).catch(()=>{})}
     else{aa.cloud={state:"failed",repo:dir,at:Date.now(),error:out.replace(/\x1b\[[0-9;]*m/g,"").replace(/\s+/g," ").trim().slice(0,500)||"exit code "+code};tt.status="queued";put("tasks",tt);
       say("act",`Couldn't start a cloud agent for "${tt.title}": ${aa.cloud.error}`)}
