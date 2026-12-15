@@ -233,6 +233,11 @@ body{padding-bottom:150px}
 .wx{margin-top:4px;font-size:12px;color:var(--dim);display:flex;gap:6px;align-items:center}.wx .ic{font-size:15px;color:var(--wxc,var(--ok))}.wx .bar{flex:1;max-width:90px;height:4px;border-radius:2px;background:var(--line);overflow:hidden}.wx .bar i{display:block;height:100%;background:var(--wxc,var(--ok))}
 .pod .sl li{display:flex;gap:6px;align-items:center}.pod .rpb{all:unset;cursor:pointer;font-size:11px;color:var(--acc);white-space:nowrap;border:1px solid var(--line);border-radius:6px;padding:0 5px}.pod .rpb:hover{border-color:var(--acc)}
 .bub.blast{--k2:var(--hot)}.bub.blast code{display:block;white-space:pre-wrap;word-break:break-all;margin-top:4px}
+.plbar{display:flex;gap:8px}.plbar input{flex:1;min-width:0}
+.pllist{display:grid;gap:6px;max-height:52vh;overflow:auto;padding-right:2px}
+.pl{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg)}
+.pl b{font:600 15px "Chakra Petch",sans-serif}.pl .tag{font-size:11px;color:var(--dim);border:1px solid var(--line);border-radius:999px;padding:0 7px;margin-left:6px;vertical-align:2px}.pl .tag.on{color:var(--ok);border-color:var(--ok)}
+.pl p{grid-column:1/-1;margin:0;font-size:13px;color:var(--dim);line-height:1.35}.pl .pb{display:flex;gap:6px}.pl .pb button{padding:4px 10px;font-size:13px}.pl .msg{grid-column:1/-1;font-size:12px;color:var(--hot);white-space:pre-wrap;word-break:break-word}
 dialog.wide{width:min(760px,calc(100vw - 24px))}
 .rpstrip{display:flex;flex-wrap:wrap;gap:4px}.rpstrip button{min-width:30px;padding:3px 6px;font-size:12px}.rpstrip button[aria-current="true"]{background:var(--acc);color:var(--bg);border-color:var(--acc)}
 .rpfile{font:600 14px "Chakra Petch",sans-serif;word-break:break-all}.rpfile small{font:400 12px Inter,sans-serif;color:var(--dim);margin-left:8px}
@@ -269,7 +274,7 @@ footer{color:var(--dim);font-size:13px;padding:0 20px 32px;max-width:1240px;marg
 <body>
 <header><div class="wrap">
   <div class="hd"><h1>Operations floor</h1><p class="sub">Tell the floor manager what you need. Your crews of Claude sessions do the work.</p></div>
-  <div class="acts"><button id="inst" hidden>Install as app</button><button id="sAccess" class="pri" hidden>Allow full access to Claude</button><button id="addAgent">New crew</button><button class="pri" id="addTask">New task</button></div>
+  <div class="acts"><button id="inst" hidden>Install as app</button><button id="sAccess" class="pri" hidden>Allow full access to Claude</button><button id="plBtn">Plugins</button><button id="addAgent">New crew</button><button class="pri" id="addTask">New task</button></div>
 </div>
 <div class="wrap stats" id="stats"></div>
 </header>
@@ -347,6 +352,14 @@ footer{color:var(--dim);font-size:13px;padding:0 20px 32px;max-width:1240px;marg
   <div id="slist"></div>
 </div></div></section>
 
+<dialog id="dPl" class="wide"><form method="dialog">
+  <h3>Plugins</h3>
+  <p class="hint" id="plHint" style="margin:0;color:var(--dim);font-size:13px">Loading your plugins…</p>
+  <div class="plbar"><input id="plQ" type="search" placeholder="Search plugins" aria-label="Search plugins" autocomplete="off">
+    <select id="plF" aria-label="Show"><option value="installed">Installed</option><option value="all">All available</option><option value="anthropic">Made by Anthropic</option></select></div>
+  <div class="pllist" id="plList"></div>
+  <div class="dbtn"><button type="button" id="plMkt" hidden>Add the official plugin marketplace</button><button type="button" id="plRe">Refresh</button><button class="pri">Close</button></div>
+</form></dialog>
 <dialog id="dR" class="wide"><form method="dialog">
   <h3>Replay Theater</h3>
   <p class="hint" id="rpMeta" style="margin:0;color:var(--dim);font-size:13px"></p>
@@ -1110,6 +1123,45 @@ function sendLocal(text,hist){
     p.stdin.write(input).then(()=>p.stdin.end()).catch(()=>{});
   })}
 let mgrProc=null,mgrOp="",mgrCtx=null;
+
+/* plugin browser: Claude Code plugins on this PC */
+let plData=null,plBusy={};const plMsg={};
+const PLID=/^[A-Za-z0-9][\w.-]*@[A-Za-z0-9][\w.-]*$/;
+const plId=x=>String(x.pluginId||x.id||(x.name&&x.marketplaceName?x.name+"@"+x.marketplaceName:x.name)||"");
+const plAnth=x=>/^(claude-plugins-official|anthropic-plugin-directory)$/.test(String(x.marketplaceName||plId(x).split("@")[1]||""))&&(/anthropics\//.test(JSON.stringify(x.source||""))||typeof x.source==="string");
+async function plCli(args,timeout){HOME=HOME||await dk.os.homedir();return dk.childProcess.exec("claude plugin "+args,{cwd:HOME,timeout:timeout||180000})}
+async function plLoad(){if(!dk||!dk.childProcess){$("#plHint").textContent="Open the command center in the installed desktop app to see and install Claude Code plugins on your PC.";$("#plList").innerHTML="";$("#plRe").hidden=true;return}
+  $("#plHint").textContent="Loading your plugins…";
+  try{const r=await plCli("list --json --available");const j=JSON.parse(String(r.stdout||"").slice(String(r.stdout||"").indexOf("{")));
+    plData={installed:Array.isArray(j.installed)?j.installed:[],available:Array.isArray(j.available)?j.available:[]};
+    const n=plData.installed.length,mk=new Set(plData.available.map(x=>x.marketplaceName));
+    $("#plMkt").hidden=mk.has("claude-plugins-official");
+    $("#plHint").textContent=`${n} plugin${n===1?"":"s"} installed in Claude Code on this PC, ${plData.available.length} more available from ${mk.size} marketplace${mk.size===1?"":"s"}. Only install plugins you trust. New plugins apply to sessions started after you install them.`;
+  }catch(e){plData=null;$("#plHint").textContent="Couldn't read your plugins: "+(e.message||e)+". Check that the claude command works in a terminal."}
+  plRender()}
+function plRender(){if(!plData){$("#plList").innerHTML="";return}
+  const q=$("#plQ").value.trim().toLowerCase(),f=$("#plF").value,inst=new Map(plData.installed.map(x=>[plId(x),x]));
+  let rows=f==="installed"?plData.installed.map(x=>({x,i:x})):plData.available.concat(plData.installed.filter(x=>!plData.available.some(a=>plId(a)===plId(x)))).map(x=>({x,i:inst.get(plId(x))}));
+  if(f==="anthropic")rows=rows.filter(r=>plAnth(r.x));
+  if(q)rows=rows.filter(r=>(plId(r.x)+" "+(r.x.description||"")).toLowerCase().includes(q));
+  rows.sort((a,b)=>(b.i?1:0)-(a.i?1:0)||plId(a.x).localeCompare(plId(b.x)));
+  $("#plList").innerHTML=rows.slice(0,150).map(({x,i})=>{const id=plId(x),[nm,mk]=id.split("@"),en=i&&i.enabled!==false,b=plBusy[id];
+    return `<div class="pl"><div><b>${esc(nm)}</b><span class="tag">${esc(mk||"")}</span>${i?`<span class="tag${en?" on":""}">${en?"Installed":"Installed, off"}</span>`:""}${x.version?`<span class="tag">v${esc(x.version)}</span>`:""}</div>
+    <div class="pb">${b?`<button type="button" disabled>${esc(b)}</button>`:i?`<button type="button" data-plt="${esc(id)}" data-on="${en?1:0}">${en?"Turn off":"Turn on"}</button><button type="button" data-plu="${esc(id)}">Remove</button>`:`<button type="button" class="pri" data-pli="${esc(id)}">Install</button>`}</div>
+    ${x.description?`<p>${esc(String(x.description).slice(0,220))}</p>`:""}${plMsg[id]?`<div class="msg">${esc(plMsg[id])}</div>`:""}</div>`}).join("")||`<div class="empty">${f==="installed"?"No plugins installed yet. Switch to All available to find some.":"No plugins match."}</div>`+(rows.length>150?`<div class="empty">Showing 150 of ${rows.length}. Search to narrow it down.</div>`:"")}
+async function plAct(id,verb,label){if(!PLID.test(id)||plBusy[id])return;plBusy[id]=label;delete plMsg[id];plRender();
+  try{const r=await plCli(verb+" "+id+(verb==="install"?" --json":""));if(r.code!==0){const raw=String(r.stderr||r.stdout||"exit code "+r.code);plMsg[id]=raw.replace(/\s+/g," ").trim().slice(0,400)}
+    else say("act",`${{install:"Installed",uninstall:"Removed",enable:"Turned on",disable:"Turned off"}[verb]} the ${id.split("@")[0]} plugin in Claude Code`)}
+  catch(e){plMsg[id]=e.message||String(e)}
+  delete plBusy[id];await plLoad()}
+$("#plBtn").onclick=()=>{$("#dPl").showModal();plLoad()};
+$("#plRe").onclick=()=>plLoad();
+$("#plQ").addEventListener("input",plRender);$("#plF").addEventListener("change",plRender);
+$("#plList").addEventListener("click",e=>{const g=x=>e.target.closest(x);let b;
+  if(b=g("[data-pli]"))return plAct(b.dataset.pli,"install","Installing…");
+  if(b=g("[data-plu]"))return plAct(b.dataset.plu,"uninstall","Removing…");
+  if(b=g("[data-plt]"))return plAct(b.dataset.plt,b.dataset.on==="1"?"disable":"enable",b.dataset.on==="1"?"Turning off…":"Turning on…")});
+$("#plMkt").onclick=async()=>{const b=$("#plMkt");b.disabled=true;b.textContent="Adding…";try{const r=await plCli("marketplace add anthropics/claude-plugins-official");if(r.code!==0)$("#plHint").textContent="Couldn't add it: "+String(r.stderr||r.stdout).slice(0,300)}catch(e){$("#plHint").textContent=e.message}b.disabled=false;b.textContent="Add the official plugin marketplace";plLoad()};
 
 /* Replay Theater: step through the file edits of a session's last turn */
 let rpList=[],rpI=0;
