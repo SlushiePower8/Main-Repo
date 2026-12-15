@@ -377,7 +377,7 @@ footer{color:var(--dim);font-size:13px;padding:0 20px 32px;max-width:1240px;marg
   <div class="dbtn"><button type="button" id="sReplay" hidden>Replay edits</button><button type="button" id="sTerm">Open in terminal</button><button type="button" id="sX">Close</button><button type="button" id="sStop" hidden>Stop</button><button class="pri" id="sGo">Send</button></div>
 </form></dialog>
 
-<section class="board"><div class="wrap">
+<section class="board" hidden><div class="wrap">
   <div class="bh"><h2>Organize</h2>
     <div class="tabs" role="group" aria-label="Group tasks by"><button data-v="status" aria-pressed="true">By status</button><button data-v="agent" aria-pressed="false">By crew</button></div>
     <input id="q" type="search" placeholder="Search tasks" aria-label="Search tasks">
@@ -569,7 +569,7 @@ function renderActive(){
   const done=tasks.filter(t=>t.status==="done").sort((x,y)=>(y.updated||0)-(x.updated||0));
   const binOpen=$("#bin")?$("#bin").open:false;
   $("#active").innerHTML=(feed.length?`<ul class="feed">${feed.map(t=>`<li data-t="${esc(t.id)}" tabindex="0" style="--k:${SCOL[t.status]}"><span>${t.status==="running"?"Running":"Review"}</span>${esc(t.title)}<small>${esc(an(t.agentId))}${t.priority==="high"?" · High priority":t.priority==="low"?" · Low priority":""}${t.run&&t.run.state==="running"?" · Claude Code running":""}</small></li>`).join("")}</ul>`
-    :'<div class="empty">Nothing running right now. Ask the floor manager to hand out work, or drag a task onto a desk.</div>')
+    :'<div class="empty">Nothing running right now. Ask the floor manager to hand out work.</div>')
     +`<details class="bin" id="bin"${binOpen?" open":""}><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg>Recycling bin · ${done.length} done</summary>
     <ul>${done.map(t=>`<li><b data-t="${esc(t.id)}">${esc(t.title)}</b><button type="button" data-restore="${esc(t.id)}">Restore</button></li>`).join("")||'<li>Empty</li>'}</ul></details>`;
 }
