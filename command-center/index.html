@@ -187,8 +187,40 @@ header{background:linear-gradient(180deg,color-mix(in srgb,var(--acc) 9%,var(--p
 .mopt label{display:flex;align-items:center;gap:6px}.mopt input[type=checkbox]{width:18px;height:18px}
 .mopt input#mCwd{width:150px;height:34px;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:0 8px;font-size:14px;color:var(--ink)}
 /* floor grid + people */
-.floorgrid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
-@media(max-width:980px){.floorgrid{grid-template-columns:minmax(0,1fr)}}
+#layout{display:grid;gap:20px}
+.lgrid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+@media(max-width:980px){.lgrid{grid-template-columns:minmax(0,1fr)}}
+.zone{display:grid;gap:16px;align-content:start}
+body:not(.editing) #layout>.zone:empty,body:not(.editing) .lgrid>.zone:empty{display:none}
+body:not(.editing) .lgrid:has(>.zone:empty){grid-template-columns:minmax(0,1fr)}
+.statpane{background:color-mix(in srgb,var(--panel) 80%,transparent);border:1px solid var(--line);border-radius:14px;padding:0 16px}
+.statpane .stats{border-bottom:0}
+.lgrid>[data-zone=side] .statpane .stats{gap:8px 18px}
+/* layout editor */
+.ehandle{display:none}
+body.editing .pane{outline:2px dashed var(--acc);outline-offset:3px;border-radius:14px}
+body.editing .ehandle{display:flex;align-items:center;gap:8px;margin:0 0 10px;padding:4px 6px 4px 10px;border-radius:10px;background:color-mix(in srgb,var(--acc) 16%,var(--panel));cursor:grab;touch-action:none;user-select:none}
+body.editing .statpane .ehandle{margin:10px 0 0}
+.ehandle .grab{font-size:18px;line-height:1;color:var(--acc)}
+.ehandle b{font:600 14px "Chakra Petch",sans-serif;margin-right:auto}
+.ehandle select{height:34px;font-size:13px;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:0 6px;cursor:pointer}
+body.editing .zone{outline:2px dashed var(--line);outline-offset:8px;border-radius:14px;min-height:96px;position:relative;padding-top:22px}
+body.editing .zone::before{content:attr(data-label);position:absolute;top:0;left:4px;font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
+body.editing .zone.hot{outline-color:var(--acc);background:color-mix(in srgb,var(--acc) 7%,transparent)}
+body.editing .zone.no{outline-color:var(--hot)}
+#dockZone{display:block}
+body.editing #dockZone{position:fixed;left:12px;right:12px;bottom:8px;z-index:29;min-height:84px;outline-offset:0;background:color-mix(in srgb,var(--bg) 85%,transparent)}
+body.editing #dockZone:not(:empty){background:none;outline:0}
+body.editing #dockZone:not(:empty)::before{display:none}
+body.editing #dock #dBody,body.editing #dock #cf,body.editing #dock #dOpts,body.editing #dock #dGrip{display:none!important}
+body.editing #dock{height:auto;min-height:0}
+.pane.dragging{opacity:.35}
+.eph{border:2px dashed var(--acc);border-radius:14px;background:color-mix(in srgb,var(--acc) 10%,transparent);min-height:64px}
+.eghost{position:fixed;z-index:100;pointer-events:none;padding:8px 14px;border-radius:10px;background:var(--acc);color:light-dark(#fff,#04131a);font:600 14px "Chakra Petch",sans-serif;box-shadow:0 10px 30px rgb(0 0 0 / .35);transform:translate(12px,12px)}
+#editBar{position:sticky;top:0;z-index:40;background:color-mix(in srgb,var(--acc) 18%,var(--panel));border-bottom:1px solid var(--acc)}
+#editBar .wrap{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-block:10px}
+#editBar p{margin:0 auto 0 0;font-size:14px}
+#eLay[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
 #activePanel{min-height:0;position:relative}
 #pods{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}
 .scene{overflow:visible}
@@ -216,6 +248,12 @@ header{background:linear-gradient(180deg,color-mix(in srgb,var(--acc) 9%,var(--p
 body{padding-bottom:150px}
 #dock{position:fixed;left:0;right:0;bottom:0;z-index:30;height:var(--dockh,45vh);min-height:280px;max-height:calc(100vh - 60px);display:flex;flex-direction:column;background:color-mix(in srgb,var(--panel) 95%,transparent);backdrop-filter:blur(14px);border-top:1px solid var(--line);border-radius:18px 18px 0 0;box-shadow:0 -14px 40px rgb(0 0 0 / .28)}
 #dock.closed{height:auto;min-height:0}
+#dock.inline{position:relative;left:auto;right:auto;bottom:auto;z-index:auto;max-height:none;border:1px solid var(--line);border-radius:14px;box-shadow:none}
+#dock.inline .wrap{padding-inline:16px}
+#dock.inline #dGrip{order:2}
+#dock.inline .dh{flex-wrap:wrap}
+body.editing #dock>.ehandle{margin:8px 12px 0}
+body.editing #dock.inline>.ehandle{margin:12px 12px 0}
 #dock .wrap{width:100%;flex:1;min-height:0;padding-block:4px 14px;display:flex;flex-direction:column;gap:10px}
 #dGrip{flex:none;height:14px;cursor:ns-resize;display:grid;place-items:center;touch-action:none}
 #dGrip::before{content:"";width:48px;height:5px;border-radius:3px;background:var(--line)}
@@ -288,31 +326,34 @@ footer{color:var(--dim);font-size:13px;padding:0 20px 32px;max-width:1240px;marg
 <body>
 <header><div class="wrap">
   <div class="hd"><h1>Operations floor</h1><p class="sub">Tell the floor manager what you need. Your crews of Claude sessions do the work.</p></div>
-  <div class="acts"><button id="inst" hidden>Install as app</button><button id="sAccess" class="pri" hidden>Allow full access to Claude</button><button id="plBtn">Plugins</button><button class="pri" id="addTask">New task</button></div>
+  <div class="acts"><button id="inst" hidden>Install as app</button><button id="sAccess" class="pri" hidden>Allow full access to Claude</button><button id="plBtn">Plugins</button><button id="eLay" aria-pressed="false" title="Move the app's panels around">Edit layout</button><button class="pri" id="addTask">New task</button></div>
 </div>
-<div class="wrap stats" id="stats"></div>
 </header>
+<div id="editBar" role="region" aria-label="Layout editor" hidden><div class="wrap"><p><b>Editing layout.</b> Drag a panel by its handle into a spot, or pick a spot from its menu.</p><button type="button" id="eReset">Reset to default</button><button type="button" class="pri" id="eDone">Done</button></div></div>
 
-<section class="floor"><div class="wrap floorgrid">
-  <div>
+<section class="floor"><div class="wrap" id="layout">
+  <div class="zone" data-zone="top" data-label="Top strip"></div>
+  <div class="lgrid"><div class="zone" data-zone="main" data-label="Main area"></div><div class="zone" data-zone="side" data-label="Right column"></div></div>
+  <div class="zone" data-zone="bottom" data-label="Below the floor"></div>
+  <div id="paneStore" hidden>
+  <div class="pane statpane" data-pane="stats" data-title="Status bar"><div class="stats" id="stats"></div></div>
+  <div class="pane" data-pane="floor" data-title="The floor">
     <h2>The floor</h2><p class="hint">Your floor manager and its crews. Working desks type away; idle ones nap.</p>
     <div id="pods"></div>
   </div>
-  <div class="side">
-  <div class="panel" id="activePanel">
+  <div class="panel pane" id="activePanel" data-pane="active" data-title="Active work">
     <h2>Active work</h2>
     <p class="hint">Running and review tasks, newest first. Finished work goes to the recycling bin.</p>
     <div id="active"></div>
   </div>
-  <div class="panel" id="tokPanel">
+  <div class="panel pane" id="tokPanel" data-pane="tokens" data-title="Token usage">
     <h2>Token usage</h2>
     <p class="hint" id="tokHint">Counted from the Claude Code sessions on your PC. Opens up once the desktop app has full access.</p>
     <div id="tok"></div>
   </div>
   </div>
 </div></section>
-
-<div id="dock" role="region" aria-label="Floor manager"><div id="dGrip" role="separator" aria-orientation="horizontal" aria-label="Resize the floor manager window" tabindex="0" title="Drag to resize"></div><div class="wrap">
+<div class="zone" id="dockZone" data-zone="dock" data-label="Bottom window (floor manager only)"><div id="dock" class="pane" data-pane="manager" data-title="Floor manager" role="region" aria-label="Floor manager"><div id="dGrip" role="separator" aria-orientation="horizontal" aria-label="Resize the floor manager window" tabindex="0" title="Drag to resize"></div><div class="wrap">
   <div class="dh">
     <span class="orb" aria-hidden="true"></span>
     <b>Floor manager</b><span class="dstat" id="dstat">Ready</span>
@@ -325,7 +366,7 @@ footer{color:var(--dim);font-size:13px;padding:0 20px 32px;max-width:1240px;marg
   </div>
   <div class="mopt" id="dOpts" hidden><label><input type="checkbox" id="mAuto" checked> Run every request in Claude Code</label><label>Access <select id="mAccess"><option value="bypassPermissions">Full access</option><option value="acceptEdits">Edit files, ask for commands</option><option value="plan">Read and plan only</option></select></label><label>Head agent folder <input id="mCwd" placeholder="~" autocomplete="off"></label><button type="button" id="mFresh">Start a fresh head agent session</button></div>
   <form id="cf"><textarea id="cin" rows="1" placeholder="Tell the floor manager what you need…" aria-label="Message the floor manager" autocomplete="off"></textarea><button type="button" id="mic" class="mic" hidden aria-label="Speak to the floor manager" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="pri" id="csend">Send</button></form>
-</div></div>
+</div></div></div>
 
 <section class="con" hidden><div class="wrap">
   <div class="panel">
@@ -1387,17 +1428,60 @@ $("#dHist").onclick=()=>{if($("#dock").classList.contains("closed"))openDock();e
 if(dockPref.h)setDockH(dockPref.h);addEventListener("resize",()=>{if(dockPref.h)setDockH(dockPref.h)});if(dockPref.min)minDock();
 (()=>{const g=$("#dGrip");let y0=0,h0=0;
   g.addEventListener("pointerdown",e=>{y0=e.clientY;h0=$("#dock").offsetHeight;g.setPointerCapture(e.pointerId);document.body.style.userSelect="none"});
-  g.addEventListener("pointermove",e=>{if(!g.hasPointerCapture(e.pointerId))return;dockPref.h=setDockH(h0+(y0-e.clientY))});
+  g.addEventListener("pointermove",e=>{if(!g.hasPointerCapture(e.pointerId))return;dockPref.h=setDockH(h0+(dockInline()?e.clientY-y0:y0-e.clientY))});
   const end=e=>{if(g.hasPointerCapture(e.pointerId))g.releasePointerCapture(e.pointerId);document.body.style.userSelect="";saveDock()};
   g.addEventListener("pointerup",end);g.addEventListener("pointercancel",end);
   g.addEventListener("dblclick",()=>{dockPref.h=setDockH($("#dock").offsetHeight<innerHeight*.6?innerHeight*.75:innerHeight*.45);saveDock()});
-  g.addEventListener("keydown",e=>{const d={ArrowUp:40,ArrowDown:-40}[e.key];if(!d)return;e.preventDefault();dockPref.h=setDockH($("#dock").offsetHeight+d);saveDock()})})();
+  g.addEventListener("keydown",e=>{const d={ArrowUp:40,ArrowDown:-40}[e.key]*(dockInline()?-1:1);if(!d)return;e.preventDefault();dockPref.h=setDockH($("#dock").offsetHeight+d);saveDock()})})();
 function fitCin(){const c=$("#cin");c.style.height="auto";c.style.height=c.scrollHeight+2+"px"}
 $("#cin").addEventListener("input",fitCin);
 $("#cin").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();$("#cf").requestSubmit()}});
 $("#dSet").onclick=()=>{const h=!$("#dOpts").hidden;$("#dOpts").hidden=h;$("#dSet").setAttribute("aria-expanded",String(!h));padDock()};
-function padDock(){document.body.style.paddingBottom=($("#dock").offsetHeight+24)+"px"}
-const dockRO=new ResizeObserver(padDock);dockRO.observe($("#dock"));
+function dockInline(){return $("#dock").classList.contains("inline")}
+function padDock(){const z=$("#dockZone"),h=!dockInline()?$("#dock").offsetHeight:document.body.classList.contains("editing")?z.offsetHeight:0;document.body.style.paddingBottom=(h+24)+"px"}
+const dockRO=new ResizeObserver(padDock);dockRO.observe($("#dock"));dockRO.observe($("#dockZone"));
+/* layout editor: every panel sits in a zone; edit mode drags them between zones */
+const LAY_LS="cc-layout",ZONES={top:"Top strip",main:"Main area",side:"Right column",bottom:"Below the floor",dock:"Bottom window"};
+const LAY_DEF={top:["stats"],main:["floor"],side:["active","tokens"],bottom:[],dock:["manager"]};
+const paneEl=id=>document.querySelector(`.pane[data-pane="${id}"]`),zoneEl=z=>document.querySelector(`.zone[data-zone="${z}"]`);
+const fits=(id,z)=>z!=="dock"||id==="manager";
+function readLayout(){let L=null;try{L=JSON.parse(localStorage.getItem(LAY_LS)||"null")}catch(e){}
+  const out={},seen=new Set();for(const z in ZONES){out[z]=[];for(const id of(L&&Array.isArray(L[z])?L[z]:[]))if(paneEl(id)&&!seen.has(id)&&fits(id,z)){out[z].push(id);seen.add(id)}}
+  for(const z in LAY_DEF)for(const id of LAY_DEF[z])if(!seen.has(id)){out[z].push(id);seen.add(id)}return out}
+function saveLayout(){const L={};for(const z in ZONES)L[z]=[...zoneEl(z).children].filter(c=>c.classList.contains("pane")).map(c=>c.dataset.pane);try{localStorage.setItem(LAY_LS,JSON.stringify(L))}catch(e){}layoutChanged()}
+function layoutChanged(){$("#dock").classList.toggle("inline",$("#dock").parentElement!==$("#dockZone"));
+  document.querySelectorAll(".pane").forEach(p=>{const s=p.querySelector(":scope>.ehandle select");if(s)s.value=p.parentElement.dataset.zone||""});padDock()}
+function applyLayout(L){for(const z in L)for(const id of L[z])zoneEl(z).appendChild(paneEl(id));layoutChanged()}
+document.querySelectorAll(".pane").forEach(p=>{const id=p.dataset.pane,t=p.dataset.title,h=document.createElement("div");h.className="ehandle";h.title="Drag to move "+t;
+  h.innerHTML=`<span class="grab" aria-hidden="true">⠿</span><b>${esc(t)}</b><select aria-label="Move ${esc(t)} to">${Object.entries(ZONES).filter(([z])=>fits(id,z)).map(([z,n])=>`<option value="${z}">${n}</option>`).join("")}</select>`;
+  h.querySelector("select").onchange=e=>{zoneEl(e.target.value).appendChild(p);saveLayout();p.scrollIntoView({block:"nearest",behavior:"smooth"})};
+  p.prepend(h);h.addEventListener("pointerdown",e=>startDrag(e,p,h))});
+applyLayout(readLayout());
+let paneDrag=null;
+function startDrag(e,p,h){if(e.target.closest("select")||e.button>0||!document.body.classList.contains("editing"))return;e.preventDefault();
+  const g=document.createElement("div");g.className="eghost";g.textContent=p.dataset.title;document.body.appendChild(g);
+  const ph=document.createElement("div");ph.className="eph";ph.style.height=Math.min(p.offsetHeight,140)+"px";
+  paneDrag={p,h,g,ph,id:p.dataset.pane,zone:null,scroll:0};p.classList.add("dragging");h.setPointerCapture(e.pointerId);document.body.style.userSelect="none";moveDrag(e)}
+function moveDrag(e){const d=paneDrag;if(!d)return;d.g.style.left=e.clientX+"px";d.g.style.top=e.clientY+"px";
+  d.scroll=e.clientY<70?-14:e.clientY>innerHeight-50&&!document.elementFromPoint(e.clientX,e.clientY)?.closest("#dockZone")?14:0;
+  const el=document.elementFromPoint(e.clientX,e.clientY),z=el&&el.closest(".zone");
+  document.querySelectorAll(".zone.hot,.zone.no").forEach(x=>x.classList.remove("hot","no"));
+  if(!z){d.zone=null;d.ph.remove();return}
+  if(!fits(d.id,z.dataset.zone)){z.classList.add("no");d.zone=null;d.ph.remove();return}
+  z.classList.add("hot");d.zone=z;if(z.dataset.zone==="dock"){d.ph.remove();return}
+  const kids=[...z.children].filter(c=>c.classList.contains("pane")&&c!==d.p);
+  const before=kids.find(c=>{const r=c.getBoundingClientRect();return e.clientY<r.top+r.height/2});
+  if(before){if(d.ph.nextSibling!==before)z.insertBefore(d.ph,before)}else if(z.lastElementChild!==d.ph)z.appendChild(d.ph)}
+function endDrag(e,ok){const d=paneDrag;if(!d)return;paneDrag=null;if(d.h.hasPointerCapture(e.pointerId))d.h.releasePointerCapture(e.pointerId);
+  if(ok&&d.zone){if(d.ph.parentElement===d.zone)d.zone.insertBefore(d.p,d.ph);else d.zone.appendChild(d.p);saveLayout()}
+  d.ph.remove();d.g.remove();d.p.classList.remove("dragging");document.body.style.userSelect="";document.querySelectorAll(".zone.hot,.zone.no").forEach(x=>x.classList.remove("hot","no"))}
+document.querySelectorAll(".pane>.ehandle").forEach(h=>{h.addEventListener("pointermove",moveDrag);h.addEventListener("pointerup",e=>endDrag(e,true));h.addEventListener("pointercancel",e=>endDrag(e,false))});
+(function tick(){if(paneDrag&&paneDrag.scroll)scrollBy(0,paneDrag.scroll);requestAnimationFrame(tick)})();
+function setEditing(on){document.body.classList.toggle("editing",on);$("#editBar").hidden=!on;$("#eLay").setAttribute("aria-pressed",String(on));$("#eLay").textContent=on?"Done editing":"Edit layout";padDock()}
+$("#eLay").onclick=()=>setEditing(!document.body.classList.contains("editing"));
+$("#eDone").onclick=()=>setEditing(false);
+$("#eReset").onclick=()=>{try{localStorage.removeItem(LAY_LS)}catch(e){}applyLayout(readLayout())};
+addEventListener("keydown",e=>{if(e.key==="Escape"&&document.body.classList.contains("editing")&&!document.querySelector("dialog[open]"))setEditing(false)});
 setInterval(()=>{const d=$("#dstat");d.textContent=busy?"Working on your request…":(dk&&dk.childProcess?"Head agent · Claude Code on your PC · "+({bypassPermissions:"Full access",acceptEdits:"Edits files",plan:"Read only"}[mOpts().mode]):"Ready");d.classList.toggle("on",busy)},800);
 
 /* voice input: Claude dictation first (live words in the speech bar), Windows speech only where Claude dictation isn't offered */

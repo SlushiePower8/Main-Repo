@@ -7,7 +7,7 @@
 - **The floor:** each crew sits at a desk that glows with what it's doing (typing when busy, dim when idle, grey when offline).
 - **Floor manager:** a chat you talk to directly. It creates tasks, assigns them to agents, groups them into workstreams and moves them along. It accepts voice input.
 - **Active work:** a newest-first feed of running and review tasks, with a recycling bin for finished ones.
-- **Organize:** a drag-and-drop board grouped by status or crew.
+- **Edit layout:** press Edit layout, then drag any panel (status bar, the floor, active work, token usage, floor manager) by its handle into the top strip, main area, right column, below the floor, or the bottom window. The layout is saved on that device; Reset to default restores it.
 - **Full access to Claude:** in the installed desktop app, one button gives the floor manager full access to Claude Code on that computer. Every request runs as a real Claude Code session, and local sessions stay synced in the background.
 
 ### Running it
