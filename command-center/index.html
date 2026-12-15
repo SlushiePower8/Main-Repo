@@ -281,7 +281,7 @@ footer{color:var(--dim);font-size:13px;padding:0 20px 32px;max-width:1240px;marg
 
 <section class="floor"><div class="wrap floorgrid">
   <div>
-    <h2>The floor</h2><p class="hint">Each desk is a folder on your PC where Claude Code runs, live. Working desks type away; idle ones nap. Click a session to continue it.</p>
+    <h2>The floor</h2><p class="hint">Your floor manager and its crews. Working desks type away; idle ones nap.</p>
     <div id="pods"></div>
   </div>
   <div class="side">
@@ -809,7 +809,7 @@ async function runTask(t,opt){
   let cwd=await absDir(opt.cwd||prev.cwd||t.runCwd||mOpts().cwd);
   if(!await dk.fs.exists(cwd).catch(()=>true))await dk.fs.mkdir(cwd,{recursive:true}).catch(()=>{});
   const mode=okMode(opt.mode||prev.mode||mOpts().mode);
-  {const c=ensureCrew(cwd);if(c&&t.agentId!==c.id&&!(crew&&crew.selfRepo)){t.agentId=c.id;const tt=tasks.find(x=>x.id===t.id);if(tt)tt.agentId=c.id}}
+
   const resume=opt.resume&&/^[0-9a-f-]{36}$/i.test(opt.resume)?opt.resume:null;
   const allow=(opt.allow||[]).filter(x=>/^[A-Za-z][\w-]*$/.test(x));
   const allowAll=[...new Set([...(prev.allowed||[]).filter(x=>/^[A-Za-z][\w-]*$/.test(x)),...allow])];
@@ -1030,7 +1030,7 @@ function parseSession(txt){let title="",summary="",cwd="",op="",opd="",last="",c
     if(m.type==="user"&&m.message&&!m.isMeta){const c=m.message.content;const t=typeof c==="string"?c:Array.isArray(c)?(c.find(x=>x.type==="text")||{}).text||"":"";
       if(t&&!t.startsWith("<")){if(!title)title=t;if(!m.isSidechain){edits=[];held=null}}
       if(Array.isArray(c))for(const r of c){if(r.type!=="tool_result")continue;const rt=typeof r.content==="string"?r.content:Array.isArray(r.content)?r.content.map(x=>x.text||"").join(" "):"";
-        if(rt.includes("Blast Radius held this command")){const u=uses[r.tool_use_id]||{};held={cmd:cut((u.input||{}).command,400),text:cut(rt.replace(/\s+/g," "),400),at:Date.parse(m.timestamp)||0}}}}
+        if(/^\s*Blast Radius held this command and did not run it/.test(rt)){const u=uses[r.tool_use_id]||{};held={cmd:cut((u.input||{}).command,400),text:cut(rt.replace(/\s+/g," "),400),at:Date.parse(m.timestamp)||0}}}}
     if(m.type==="assistant"&&m.message){const mm=m.message;
       if(mm.usage&&!m.isSidechain){const u=mm.usage,tok=(u.input_tokens||0)+(u.cache_read_input_tokens||0)+(u.cache_creation_input_tokens||0);if(tok){const win=/\[1m\]|-1m/i.test(mm.model||"")||tok>2e5?1e6:2e5;ctx={tok,win,pct:Math.min(100,Math.round(tok/win*100))}}}
       if(Array.isArray(mm.content))for(const c of mm.content){
@@ -1059,21 +1059,12 @@ async function scanFloor(){
       const txt=await dk.fs.readFile(f.path,"utf8").catch(()=>null);if(txt==null)continue;Object.assign(f,parseSession(txt),{parsedAt:f.mtime})}
     const by={};mgrCtx=floorFiles[mgrSid]?floorFiles[mgrSid].ctx:null;
     for(const f of Object.values(floorFiles)){if(!f.cwd||f.id===mgrSid)continue;const k=normDir(f.cwd);(by[k]=by[k]||{cwd:f.cwd,list:[]}).list.push(f)}
-    for(const g of Object.values(by)){g.list.sort((a,b)=>b.mtime-a.mtime);const a=ensureCrew(g.cwd);if(!a)continue;
-      const act=g.list.filter(f=>now-f.mtime<90000),top=act[0]||g.list[0];
-      const sess=g.list.slice(0,6).map(f=>({id:f.id,title:f.title||"Untitled session",active:now-f.mtime<90000,at:Math.round(f.mtime),edits:(f.edits||[]).length,pct:f.ctx?f.ctx.pct:null}));
-      const hf=g.list.find(f=>f.held&&now-f.mtime<864e5),held=hf?{sid:hf.id,cwd:g.cwd,cmd:hf.held.cmd,text:hf.held.text,at:hf.held.at}:null;
-      const nx={live:act.length,op:act.length?top.op||"Working":"",opd:act.length?top.opd||"":"",last:top.last||"",sess,ctx:top.ctx||null,held};
-      const sig=x=>JSON.stringify([x.live,x.op,x.opd,(x.sess||[]).map(s=>s.id+(s.active?1:0)+s.title+s.edits+"/"+s.pct),x.held&&x.held.sid+x.held.at]);
-      if(sig(a)!==sig(nx)||(nx.live&&now-(a.liveAt||0)>60000)){Object.assign(a,nx,{liveAt:now,updated:now});put("agents",a)}}
-    for(const a of [...agents])if(a.src==="live"&&!by[normDir(a.cwd)]&&!tasks.some(t=>t.agentId===a.id&&t.status!=="done")&&!Object.keys(procs).some(id=>(tk(id)||{}).agentId===a.id)){
-      if(a.live||(a.sess&&a.sess.length)){a.live=0;a.sess=[];a.op="";a.liveAt=now;put("agents",a)}
-      if(now-(a.created||0)>864e5){agents=agents.filter(x=>x.id!==a.id);del("agents",a.id)}}
     render();
   }catch(e){if(/EPERM|permission|denied/i.test(e.message||""))$("#sAccess").hidden=false}
   floorBusy=false}
 const OLD_CREWS=["crew-cc","crew-setup","crew-pc","cc-pc"];
-function cleanOld(){if(mode!=="db")return;for(const id of OLD_CREWS)if(agent(id)){agents=agents.filter(a=>a.id!==id);del("agents",id)}
+function cleanOld(){if(mode!=="db")return;for(const a of agents.filter(a=>a.src==="live"||/^dir-/.test(a.id))){agents=agents.filter(x=>x.id!==a.id);del("agents",a.id)}
+  for(const id of OLD_CREWS)if(agent(id)){agents=agents.filter(a=>a.id!==id);del("agents",id)}
   for(const t of tasks.filter(t=>t.src==="claude"&&/^cc-/.test(t.id))){tasks=tasks.filter(x=>x.id!==t.id);del("tasks",t.id)}
   for(const t of tasks)if(OLD_CREWS.includes(t.agentId)){t.agentId=null;put("tasks",t)}}
 
@@ -1092,7 +1083,7 @@ function floorSnap(){const ws=workers();
 function delegate(j){const o=mOpts();let folder=String(j.folder||"").trim()||o.cwd;
   const t={id:uid(),created:Date.now(),updated:Date.now(),title:String(j.title||j.prompt||"Task").slice(0,140),prompt:String(j.prompt||j.title||"").slice(0,8000),priority:"normal",status:"queued",agentId:null,groupId:null,by:"manager",runCwd:folder,runMode:o.mode};
   t.detail=t.prompt.slice(0,2000);if(o.auto){t.pendingRun=true}
-  absDir(folder).then(abs=>{t.runCwd=abs;const c=ensureCrew(abs);t.agentId=c?c.id:null;tasks.push(t);put("tasks",t);render();
+  absDir(folder).then(abs=>{t.runCwd=abs;const c=null;t.agentId=null;tasks.push(t);put("tasks",t);render();
     say("act",`${t.pendingRun?"Started":"Queued"} "${t.title}" at ${c?c.name:folder}`);if(t.pendingRun)pickUp()}).catch(e=>say("act","Couldn't delegate: "+e.message))}
 function sendLocal(text,hist){
   return new Promise(async res=>{
