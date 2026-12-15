@@ -986,7 +986,8 @@ function startWinMic(){dictBase=$("#cin").value.trim();micState(true);let buf=""
   p.stdout.on("data",ch=>{buf+=ch;let i;while((i=buf.indexOf("\n"))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line||line==="READY")continue;dictBase=(dictBase+" "+line).trim();$("#cin").value=dictBase}});
   p.stderr.on("data",ch=>{errTxt+=ch});
   p.on("error",e=>{errTxt+=e.message});
-  p.on("exit",()=>{winRec=null;micState(false);if(errTxt&&!$("#cin").value)$("#cin").placeholder=/recognizer|SetInputToDefaultAudioDevice|audio/i.test(errTxt)?"No microphone or speech recognizer found. Try Win+H for Windows voice typing.":"Voice input stopped. Try Win+H for Windows voice typing.";$("#cin").focus()})}
+  p.on("exit",code=>{if(errTxt||code)say("act","Mic problem (Windows speech): "+(errTxt.replace(/\s+/g," ").trim().slice(0,300)||"exit code "+code));
+    winRec=null;micState(false);if(errTxt&&!$("#cin").value)$("#cin").placeholder=/recognizer|SetInputToDefaultAudioDevice|audio/i.test(errTxt)?"No microphone or speech recognizer found. Try Win+H for Windows voice typing.":"Voice input stopped. Try Win+H for Windows voice typing.";$("#cin").focus()})}
 $("#mic").onclick=()=>{
   if(winMic){if(winRec){winRec.kill().catch(()=>{});return}if(dk.permissions)dk.permissions.state("full-access").then(st=>{if(st==="granted")startWinMic();else{$("#cin").placeholder="Press Allow full access to Claude at the top to use the mic here.";$("#sAccess").hidden=false}}).catch(()=>startWinMic());else startWinMic();return}
   if(!dict)return;if($("#mic").classList.contains("on")){dict.stop().catch(()=>{});return}
