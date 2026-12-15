@@ -230,6 +230,8 @@ body{padding-bottom:150px}
 .wl i{display:block;height:100%;background:linear-gradient(90deg,var(--ok),var(--rev),var(--hot));background-size:340px 100%;border-radius:3px}
 .wlt{font-size:12px;color:var(--dim);margin-top:3px}
 .pod.mgr .now{min-height:0}
+.pod .sl{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:3px}.pod .slb{all:unset;cursor:pointer;display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--ink)}
+.pod .slb:hover,.pod .slb:focus-visible{text-decoration:underline}.pod .slb.on::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--run);margin-right:6px;vertical-align:1px}
 .s-ask{color:var(--hot)}
 .bub{position:relative;margin:26px 0 2px;z-index:5;background:var(--panel);border:2px solid var(--k2);border-radius:12px;padding:10px 12px;box-shadow:0 10px 26px rgb(0 0 0 / .3);animation:pop .35s cubic-bezier(.2,1.4,.4,1);cursor:default}
 .bub::after{content:"";position:absolute;left:46px;bottom:-9px;width:14px;height:14px;background:var(--panel);border-right:2px solid var(--k2);border-bottom:2px solid var(--k2);transform:rotate(45deg)}
@@ -266,7 +268,7 @@ footer{color:var(--dim);font-size:13px;padding:0 20px 32px;max-width:1240px;marg
 
 <section class="floor"><div class="wrap floorgrid">
   <div>
-    <h2>The floor</h2><p class="hint">Each desk is a crew of Claude sessions working toward one goal. Working crews type away; idle crews nap.</p>
+    <h2>The floor</h2><p class="hint">Each desk is a folder on your PC where Claude Code runs, live. Working desks type away; idle ones nap. Click a session to continue it.</p>
     <div id="pods"></div>
   </div>
   <div class="side">
@@ -294,7 +296,7 @@ footer{color:var(--dim);font-size:13px;padding:0 20px 32px;max-width:1240px;marg
     <div id="chat" aria-live="polite"></div>
     <div class="sugs" id="sugs"></div>
   </div>
-  <div class="mopt" id="dOpts" hidden><label><input type="checkbox" id="mAuto" checked> Run every request in Claude Code</label><label><input type="checkbox" id="mEdit"> Let Claude edit files</label><label>Folder <input id="mCwd" placeholder="~" autocomplete="off"></label></div>
+  <div class="mopt" id="dOpts" hidden><label><input type="checkbox" id="mAuto" checked> Run every request in Claude Code</label><label>Access <select id="mAccess"><option value="bypassPermissions">Full access</option><option value="acceptEdits">Edit files, ask for commands</option><option value="plan">Read and plan only</option></select></label><label>Head agent folder <input id="mCwd" placeholder="~" autocomplete="off"></label><button type="button" id="mFresh">Start a fresh head agent session</button></div>
   <form id="cf"><input id="cin" placeholder="Tell the floor manager what you need…" aria-label="Message the floor manager" autocomplete="off"><button type="button" id="mic" class="mic" hidden aria-label="Speak to the floor manager" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="pri" id="csend">Send</button></form>
 </div></div>
 
@@ -341,7 +343,7 @@ footer{color:var(--dim);font-size:13px;padding:0 20px 32px;max-width:1240px;marg
   <h3 id="sH">Continue session</h3>
   <p class="hint" id="sMeta" style="margin:0;color:var(--dim);font-size:13px"></p>
   <label>Message to Claude<textarea id="sMsg" rows="3" maxlength="4000" placeholder="What should Claude do next in this session?"></textarea></label>
-  <label>Claude may<select id="sMode"><option value="plan">Read and plan only</option><option value="acceptEdits">Edit files in that folder</option></select></label>
+  <label>Claude may<select id="sMode"><option value="bypassPermissions">Full access</option><option value="acceptEdits">Edit files in that folder</option><option value="plan">Read and plan only</option></select></label>
   <pre class="runout" id="sOut" hidden></pre>
   <div class="dbtn"><button type="button" id="sTerm">Open in terminal</button><button type="button" id="sX">Close</button><button type="button" id="sStop" hidden>Stop</button><button class="pri" id="sGo">Send</button></div>
 </form></dialog>
@@ -371,7 +373,7 @@ footer{color:var(--dim);font-size:13px;padding:0 20px 32px;max-width:1240px;marg
     <p id="runNote">Starts a real Claude Code session on your PC for this task.</p>
     <div id="runCtl" class="row2">
       <label>Folder<input id="rCwd" placeholder="~" autocomplete="off"></label>
-      <label>Claude may<select id="rMode"><option value="plan">Read and plan only</option><option value="acceptEdits">Edit files in that folder</option></select></label>
+      <label>Claude may<select id="rMode"><option value="bypassPermissions">Full access</option><option value="acceptEdits">Edit files in that folder</option><option value="plan">Read and plan only</option></select></label>
     </div>
     <div class="dbtn" id="runBtns"><button type="button" class="pri" id="rGo">Run now</button><button type="button" id="rStop" hidden>Stop</button></div>
     <pre class="runout" id="rOut" hidden></pre>
@@ -424,13 +426,14 @@ const mgr=()=>agents.find(a=>a.manager);
 const workers=()=>agents.filter(a=>!a.manager);
 
 /* render */
-function crewCount(a){const ts=tasks.filter(t=>t.agentId===a.id);return{live:ts.filter(t=>(t.run&&t.run.state==="running")||(t.src==="claude"&&t.status==="running")).length,total:ts.filter(t=>t.run||t.src==="claude").length}}
+function crewCount(a){const ts=tasks.filter(t=>t.agentId===a.id);const app=ts.filter(t=>t.run&&t.run.state==="running").length,scan=a.liveAt&&Date.now()-a.liveAt<150000?(a.live||0):0;
+  return{live:Math.max(app,scan),scan,total:Math.max(ts.filter(t=>t.run).length,(a.sess||[]).length)}}
 function load(a){const ts=tasks.filter(t=>t.agentId===a.id&&t.status!=="done");const run=ts.filter(t=>t.status==="running").length,k=crewCount(a);
   const open=a.manager?tasks.filter(t=>t.by==="manager"&&t.status!=="done").length:ts.length;
   const ask=a.manager?null:(ts.find(t=>t.run&&t.run.state==="needs_auth")||ts.find(t=>t.status==="review"&&t.run&&t.run.state==="done"&&!t.run.reviewed)||null);
   const state=a.status==="offline"?"off":a.manager?(busy?"work":"ready"):(k.live||run?"work":ask?"ask":"sleep");
   const lvl=open===0?["Free",0]:open<=2?["Light load",.3]:open<=5?["Busy",.65]:["Swamped",1];
-  return{open,run,live:k.live,total:k.total,state,lvl,ask,cur:ts.find(t=>t.run&&t.run.state==="running")}}
+  return{open,run,live:k.live,scan:k.scan,total:k.total,state,lvl,ask,cur:ts.find(t=>t.run&&t.run.state==="running")}}
 const SKIN=["#f2c9a0","#d9a374","#a86f45","#6e4528"];
 function scene(a,L){
   const c=a.manager?"#ff6e4d":(LIGHTS[a.color]||LIGHTS.ice),st=L.state,skin=SKIN[(a.id||"").length%4];
@@ -478,6 +481,7 @@ function bubble(t){const r=t.run,id=esc(t.id);
   return `<div class="bub rev" data-bt="${id}"><b>Ready for your review</b><p>${esc(t.title)}</p>${r.result?`<p class="res">${esc(r.result.slice(0,220))}${r.result.length>220?"…":""}</p>`:""}
     <div class="bb">${(agent(t.agentId)||{}).selfRepo?`<button type="button" class="pri" data-publish="${id}">Approve and publish</button>`:`<button type="button" class="pri" data-approve="${id}">Approve</button>`}<button type="button" data-back="${id}">Send back</button><button type="button" data-open="${id}">Details</button></div>
     <form class="backf" data-backf="${id}" hidden><input placeholder="What should Claude change?" aria-label="Feedback for Claude" maxlength="2000"><button class="pri">Send</button></form></div>`}
+function sessList(a){return `<ul class="sl">${a.sess.slice(0,3).map(x=>`<li><button type="button" class="slb${x.active?" on":""}" data-sc="${esc(x.id)}" title="Continue this session">${esc(x.title)}</button></li>`).join("")}</ul>`}
 function crewLine(a,L){return L.live?`${L.live} Claude session${L.live>1?"s":""} working`:L.total?`${L.total} Claude session${L.total>1?"s":""} so far`:"No Claude sessions yet"}
 const SLBL={work:"Working",sleep:"Napping",off:"Offline",ready:"Ready",ask:"Needs you"};
 function renderPods(){
@@ -485,12 +489,14 @@ function renderPods(){
   rows.sort((x,y)=>(y.a.manager?1:0)-(x.a.manager?1:0)||(y.L.live-x.L.live)||(y.L.run-x.L.run)||(y.L.open-x.L.open)||((x.a.created||0)-(y.a.created||0)));
   $("#pods").innerHTML=rows.map(({a,L})=>{
     const run=tasks.filter(t=>t.agentId===a.id&&t.status==="running");
-    const now=a.manager?`<em>${busy?"Working on your request":"Ready for your next request"}</em>${L.open} delegated task${L.open===1?"":"s"} open`
-      :L.cur?`<em>${esc(L.cur.run.op||"Working")}${L.cur.run.opd?" · "+esc(L.cur.run.opd.slice(0,60)):""}</em>${esc(L.cur.title)}`:`<em>${crewLine(a,L)}</em>${run.length?esc(run[0].title)+(run.length>1?` <span class="role">+${run.length-1} more</span>`:""):L.open?L.open+" open task"+(L.open>1?"s":""):"Nothing open"}`;
+    const now=a.manager?`<em>${busy?(mgrOp||"Working on your request"):dk&&dk.childProcess?"Head agent · Claude Code on your PC":"Ready for your next request"}</em>${L.open} delegated task${L.open===1?"":"s"} open`
+      :L.cur?`<em>${esc(L.cur.run.op||"Working")}${L.cur.run.opd?" · "+esc(L.cur.run.opd.slice(0,60)):""}</em>${esc(L.cur.title)}`
+    :L.scan&&a.sess&&a.sess.length?`<em>${esc(a.op||"Working")}${a.opd?" · "+esc(a.opd.slice(0,60)):""}</em>${sessList(a)}`
+    :a.sess&&a.sess.length?`<em>${crewLine(a,L)}</em>${sessList(a)}`:`<em>${crewLine(a,L)}</em>${run.length?esc(run[0].title)+(run.length>1?` <span class="role">+${run.length-1} more</span>`:""):L.open?L.open+" open task"+(L.open>1?"s":""):"Nothing open"}`;
     const chipCls=L.state==="work"?"s-busy":L.state==="sleep"?"s-idle":L.state==="off"?"s-offline":L.state==="ask"?"s-ask":"s-online";
     return `<div class="pod${a.manager?" mgr":""}${L.state==="off"?" off":""}" tabindex="0" role="button" data-a="${esc(a.id)}" style="--c:${a.manager?"var(--hot)":LIGHTS[a.color]||LIGHTS.ice}">
     <span class="chip ${chipCls}">${SLBL[L.state]}</span>${L.ask&&L.state!=="off"?bubble(L.ask):""}${scene(a,L)}
-    <h3>${esc(a.name)}</h3><div class="role">${esc(a.role||"General crew")}${a.selfRepo?' · <span class="syn">Edits this command center</span>':""}</div>
+    <h3>${esc(a.name)}</h3><div class="role" title="${esc(a.cwd||"")}">${esc(a.manager?"Head agent":a.role||"General crew")}${a.selfRepo?' · <span class="syn">Edits this command center</span>':""}</div>
     ${a.manager?"":`<div class="wl" title="Workload"><i style="width:${Math.round(L.lvl[1]*100)}%"></i></div><div class="wlt">${L.lvl[0]} · ${L.open} open</div>`}
     <div class="now">${now}</div></div>`}).join("")
   +`<button class="pod addpod" id="addPod">+ New crew</button>`;
@@ -536,7 +542,7 @@ function renderStats(){
   const act=agents.filter(a=>a.status!=="offline").length;
   const hi=tasks.filter(t=>t.priority==="high"&&t.status!=="done").length;
   $("#stats").innerHTML=`<div class="stat"><b>${act}/${agents.length}</b><span>Crews on the floor</span></div>
-  <div class="stat run"><b>${n("running")}</b><span>Running</span></div>
+  <div class="stat run"><b>${workers().reduce((x,a)=>x+load(a).live,0)+(busy?1:0)}</b><span>Claude sessions working</span></div>
   <div class="stat rev"><b>${n("review")}</b><span>Need your review</span></div><div class="stat ok"><b>${n("done")}</b><span>Done</span></div>
   <div id="sync" class="${mode==="db"?"on":""}"><i></i>${mode==="db"?"Synced across your devices":"Saved in this browser only"}</div>`;
 }
@@ -616,6 +622,7 @@ $("#addAgent").onclick=()=>openAgent();
 $("#q").addEventListener("input",renderBoard);$("#fa").addEventListener("change",renderBoard);
 document.addEventListener("click",e=>{
   if(e.target.closest(".bub")){bubClick(e);return}
+  const sc=e.target.closest("#pods [data-sc]");if(sc){if(dk&&dk.fs)openSession(sc.dataset.sc);return}
   const nx=e.target.closest("[data-nx]");
   if(nx){const t=tasks.find(x=>x.id===nx.dataset.nx);if(t){const i=COLS.findIndex(c=>c[0]===t.status);move(t,{status:COLS[i+1][0]})}return}
   const gx=e.target.closest("[data-g]");if(gx)return openGroup(groups.find(g=>g.id===gx.dataset.g));
@@ -652,11 +659,11 @@ const S=(p,r)=>({type:"object",properties:p,required:r||[]});
 const tools=[
   {name:"get_board",description:"Read every agent, workstream and task on the board right now.",inputSchema:S({}),execute:()=>boardSnapshot()},
   {name:"create_task",description:"Create a task with a complete Claude Code prompt. When 'Run every request' is on, it is sent to Claude Code on the person's PC automatically.",
-    inputSchema:S({title:{type:"string"},prompt:{type:"string",description:"A complete, self-contained, actionable prompt for Claude Code: the goal, the concrete steps or acceptance criteria, which files or folder if known, and what to report back. Write it as you would type it to Claude Code."},detail:{type:"string"},agent:{type:"string",description:"agent id or exact name"},workstream:{type:"string",description:"workstream id or exact name"},priority:{type:"string",enum:["high","normal","low"]},status:{type:"string",enum:["queued","running","review","done"]}},["title"]),
-    execute:i=>{const a=findAgent(i.agent),g=findGroup(i.workstream);
+    inputSchema:S({title:{type:"string"},prompt:{type:"string",description:"A complete, self-contained, actionable prompt for Claude Code: the goal, the concrete steps or acceptance criteria, which files or folder if known, and what to report back. Write it as you would type it to Claude Code."},detail:{type:"string"},folder:{type:"string",description:"folder on the person's PC where Claude Code should run, e.g. ~/projects/app. Each folder is one desk on the floor."},agent:{type:"string",description:"crew id or exact name (optional when folder is given)"},workstream:{type:"string",description:"workstream id or exact name"},priority:{type:"string",enum:["high","normal","low"]},status:{type:"string",enum:["queued","running","review","done"]}},["title"]),
+    execute:i=>{const a=findAgent(i.agent)||crewByFolder(i.folder),g=findGroup(i.workstream);
       const t={id:uid(),created:Date.now(),updated:Date.now(),title:String(i.title).slice(0,140),detail:String(i.detail||"").slice(0,2000),priority:PR[i.priority]!=null?i.priority:"normal",status:COLS.some(c=>c[0]===i.status)?i.status:"queued",agentId:a?a.id:null,groupId:g?g.id:null,by:"manager"};
       if(i.prompt){t.prompt=String(i.prompt).slice(0,8000);if(!t.detail)t.detail=t.prompt.slice(0,2000)}
-      const o=mOpts();if(o.auto&&t.prompt){t.pendingRun=true;t.runCwd=o.cwd;t.runMode=o.mode}
+      const o=mOpts();if(o.auto&&t.prompt){t.pendingRun=true;t.runCwd=i.folder?String(i.folder).slice(0,300):(a&&a.cwd)||o.cwd;t.runMode=o.mode}
       tasks.push(t);move(t,a?{agentId:a.id}:{});
       say("act",t.pendingRun?`Claude Code prompt for "${t.title}"${a?" ("+a.name+")":""}: ${t.prompt.slice(0,240)}${t.prompt.length>240?"…":""}`:`Created "${t.title}"${a?" for "+a.name:""}`);
       if(t.pendingRun)pickUp();
@@ -697,9 +704,18 @@ function addRunTool(){if(tools.some(t=>t.name==="run_task"))return;
   SYSX="\nYou are running inside the installed desktop app, so run_task can start real Claude Code sessions on the person's PC. create_task already sends prompts to Claude Code when 'Run every request' is on, so use run_task only to re-run an existing task. You can also launch_session for one-off work, list_sessions, continue_session to follow up in an existing session, and list_library for their saved prompts, slash commands and subagents. Default to mode 'plan' unless they asked for changes to files. Tell them which folder it runs in.";}
 let SYSX="\nThis view can't start Claude Code itself. Tasks you create with a prompt are queued and start automatically on the person's PC as soon as the command center is open in the installed desktop app. Say so briefly.";
 const SYS=`You are the floor manager of an operations floor of AI agents, shown on the person's command-center page. The person talks to you directly. Your job: turn everything they ask for into actionable Claude Code prompts, give each goal its own crew (a desk that represents the set of Claude sessions working on it), group related tasks into workstreams, move tasks along when told, and report who is doing what.
-Rules: call get_board first. Use the tools to make changes; never claim a change you did not make with a tool. When the person asks to change this command center itself (its look, layout, features or the agents' behaviour), put the work on the crew marked selfEdits in get_board: that crew edits this page's real code and the person publishes it. Use an existing crew when the request continues its goal; otherwise create_crew first, then put every prompt for that goal on that crew. Each task is one Claude session, so split work into parallel prompts on the same crew. Don't create duplicates. Every request for work, however vague, becomes one or more create_task calls, each with a short title (a verb and an outcome, under 80 characters) and a full prompt: a self-contained instruction Claude Code can act on without asking, with the goal, steps or acceptance criteria, the files or folder if known, and what to report back. Split big requests into parallel prompts. Only questions about status are answered without creating tasks. Never delete anything. Reply in short plain sentences, no markdown headings, and end by summarizing what you changed.`;
+Rules: call get_board first. Use the tools to make changes; never claim a change you did not make with a tool. When the person asks to change this command center itself (its look, layout, features or the agents' behaviour), create the task with folder "~/Main-Repo": that desk edits this page's real code and the person publishes it. Each desk (crew) is a folder on the person's PC where Claude Code sessions run; pass folder on create_task to choose it. Use an existing crew when the request continues its goal; otherwise create_crew first, then put every prompt for that goal on that crew. Each task is one Claude session, so split work into parallel prompts on the same crew. Don't create duplicates. Every request for work, however vague, becomes one or more create_task calls, each with a short title (a verb and an outcome, under 80 characters) and a full prompt: a self-contained instruction Claude Code can act on without asking, with the goal, steps or acceptance criteria, the files or folder if known, and what to report back. Split big requests into parallel prompts. Only questions about status are answered without creating tasks. Never delete anything. Reply in short plain sentences, no markdown headings, and end by summarizing what you changed.`;
 async function send(text){
-  if(busy||!text.trim())return;const s=await window.claude?.use?.("sample").catch(()=>null);
+  if(busy||!text.trim())return;
+  if(dk&&dk.childProcess){say("user",text.trim());busy=true;liveText="";renderChat();renderPods();$("#csend").disabled=true;
+    let sid="";try{sid=localStorage.getItem("hq-mgr-sid")||""}catch(e){}
+    const hist=sid?null:[...chat].filter(m=>m.role==="user"||m.role==="fm").sort((a,b)=>a.at-b.at).slice(-9,-1).map(m=>({role:m.role,content:m.text}));
+    let r=await sendLocal(text.trim(),hist);if(r.retry)r=await sendLocal(text.trim(),hist);
+    busy=false;liveText="";
+    if(r.err)say("fm","I couldn't start Claude Code on your PC: "+r.err);
+    else{if(r.text||!r.delegates.length)say("fm",r.text||"Done.");for(const j of r.delegates)delegate(j)}
+    $("#csend").disabled=false;render();return}
+  const s=await window.claude?.use?.("sample").catch(()=>null);
   say("user",text.trim());
   if(!s){say("fm","I can't reach Claude from this view. Open the page while signed in to claude.ai (or in the desktop app) to talk to me.");return}
   busy=true;liveText="";renderChat();renderPods();$("#csend").disabled=true;
@@ -728,15 +744,18 @@ function showRun(t){
   $("#runCtl").hidden=!can||live;$("#rGo").hidden=!can||live;$("#rStop").hidden=!live;
   $("#runNote").textContent=can?"Starts a real Claude Code session on your PC for this task. Its progress shows here and the task moves to Review when it finishes."
     :"Runs a real Claude Code session on your PC. Open this page in the installed desktop app to run it"+(instState==="available"?": press Install as app at the top first.":".");
-  try{$("#rCwd").value=localStorage.getItem("hq-cwd")||"~"}catch(e){$("#rCwd").value="~"}
+  try{$("#rCwd").value=(r&&r.cwd)||t.runCwd||localStorage.getItem("hq-cwd")||"~"}catch(e){$("#rCwd").value="~"}
+  $("#rMode").value=okMode((r&&r.mode)||mOpts().mode);
 }
-function mOpts(){return{auto:$("#mAuto").checked,mode:$("#mEdit").checked?"acceptEdits":"plan",cwd:$("#mCwd").value.trim()||"~"}}
-try{const o=JSON.parse(localStorage.getItem("hq-mopt")||"{}");if(o.auto===false)$("#mAuto").checked=false;if(o.edit)$("#mEdit").checked=true;$("#mCwd").value=o.cwd||localStorage.getItem("hq-cwd")||"~"}catch(e){}
-["#mAuto","#mEdit","#mCwd"].forEach(id=>$(id).addEventListener("change",()=>{try{localStorage.setItem("hq-mopt",JSON.stringify({auto:$("#mAuto").checked,edit:$("#mEdit").checked,cwd:$("#mCwd").value.trim()}))}catch(e){}}));
+const MODES=["bypassPermissions","acceptEdits","plan"],okMode=m=>MODES.includes(m)?m:"bypassPermissions";
+function mOpts(){return{auto:$("#mAuto").checked,mode:okMode($("#mAccess").value),cwd:$("#mCwd").value.trim()||"~"}}
+try{const o=JSON.parse(localStorage.getItem("hq-mopt")||"{}");if(o.auto===false)$("#mAuto").checked=false;$("#mAccess").value=okMode(o.access);$("#mCwd").value=o.cwd||"~"}catch(e){}
+["#mAuto","#mAccess","#mCwd"].forEach(id=>$(id).addEventListener("change",()=>{try{localStorage.setItem("hq-mopt",JSON.stringify({auto:$("#mAuto").checked,access:$("#mAccess").value,cwd:$("#mCwd").value.trim()}))}catch(e){}}));
+$("#mFresh").onclick=()=>{try{localStorage.removeItem("hq-mgr-sid")}catch(e){}say("act","Started a fresh head agent session. Your next message opens a new Claude Code conversation.")};
 function pickUp(){if(!dk||!dk.childProcess)return;
   for(const t of tasks)if(t.pendingRun&&!procs[t.id]&&!pendQ.includes(t.id))pendQ.push(t.id);
   while(pendQ.length&&Object.keys(procs).length<3){const t=tasks.find(x=>x.id===pendQ.shift());if(!t||!t.pendingRun)continue;
-    runTask(t,{cwd:t.runCwd||"~",mode:t.runMode}).catch(e=>{t.pendingRun=false;t.updated=Date.now();put("tasks",t);say("act",`Couldn't start "${t.title}": ${e.message}`)})}}
+    runTask(t,{cwd:t.runCwd||mOpts().cwd,mode:t.runMode}).catch(e=>{t.pendingRun=false;t.updated=Date.now();put("tasks",t);say("act",`Couldn't start "${t.title}": ${e.message}`)})}}
 const pendQ=[];setInterval(pickUp,4000);
 const SELF_RULES="You are one of the agents of the person's Agent Command Center, and this task changes the command center itself. It is a single self-contained HTML page at command-center/index.html in this git repository. First run git pull. Keep it one file with inline CSS and JS, keep the claude-artifacts-manifest tag and every existing feature working unless the task says otherwise, and check the script still parses. When done, commit with a clear message; do not push. The person reviews and publishes it from the command center.";
 function prompt4(t){const crew=agent(t.agentId);if(crew&&crew.selfRepo)return SELF_RULES+"\n\nTask: "+(t.prompt||t.title+(t.detail?"\n\n"+t.detail:""))+"\n\nWhen you finish, reply with a short summary of what you changed.";if(t.prompt)return t.prompt+"\n\nWhen you finish, reply with a short summary of what you did and anything the person needs to check.";return `You were given this task from the person's agent command center.\n\nTask: ${t.title}\n\nDetails: ${t.detail||"(none)"}\n\nDo the task in the current folder. When you finish, reply with a short summary of what you did and anything the person needs to check.`}
@@ -749,10 +768,11 @@ async function runTask(t,opt){
   if(procs[t.id])return{ok:true,already:true};
   if(Object.keys(procs).length>=3)throw new Error("Three Claude Code sessions are already running. Wait for one to finish.");
   const prev=(tasks.find(x=>x.id===t.id)||t).run||{};
-  const crew=agent(t.agentId);if(crew&&crew.selfRepo&&!opt.resume){opt.cwd=await ensureRepo(crew);opt.mode="acceptEdits"}
-  let cwd=(opt.cwd||prev.cwd||"~").trim()||"~";
-  if(cwd==="~"||cwd.startsWith("~/")||cwd.startsWith("~\\")){const h=await dk.os.homedir();cwd=h+cwd.slice(1)}
-  const mode=(opt.mode||prev.mode)==="acceptEdits"?"acceptEdits":"plan";
+  const crew=agent(t.agentId);if(crew&&crew.selfRepo&&!opt.resume){opt.cwd=await ensureRepo(crew);if((opt.mode||mOpts().mode)==="plan")opt.mode="acceptEdits"}
+  let cwd=await absDir(opt.cwd||prev.cwd||t.runCwd||mOpts().cwd);
+  if(!await dk.fs.exists(cwd).catch(()=>true))await dk.fs.mkdir(cwd,{recursive:true}).catch(()=>{});
+  const mode=okMode(opt.mode||prev.mode||mOpts().mode);
+  {const c=ensureCrew(cwd);if(c&&t.agentId!==c.id&&!(crew&&crew.selfRepo)){t.agentId=c.id;const tt=tasks.find(x=>x.id===t.id);if(tt)tt.agentId=c.id}}
   const resume=opt.resume&&/^[0-9a-f-]{36}$/i.test(opt.resume)?opt.resume:null;
   const allow=(opt.allow||[]).filter(x=>/^[A-Za-z][\w-]*$/.test(x));
   const allowAll=[...new Set([...(prev.allowed||[]).filter(x=>/^[A-Za-z][\w-]*$/.test(x)),...allow])];
@@ -787,7 +807,7 @@ async function runTask(t,opt){
   p.stdin.write(input).then(()=>p.stdin.end()).catch(()=>{});
   return{ok:true};
 }
-$("#rGo").onclick=()=>{if(!editT)return;const cwd=$("#rCwd").value,mode=$("#rMode").value;try{localStorage.setItem("hq-cwd",cwd)}catch(e){}
+$("#rGo").onclick=()=>{if(!editT)return;const cwd=$("#rCwd").value,mode=okMode($("#rMode").value);try{localStorage.setItem("hq-cwd",cwd)}catch(e){}
   runTask(tasks.find(x=>x.id===editT.id)||editT,{cwd,mode}).then(()=>showRun(tasks.find(x=>x.id===editT.id)),e=>{$("#runNote").textContent=e.message})};
 $("#rStop").onclick=()=>{const p=editT&&procs[editT.id];if(p)p.kill().catch(()=>{})};
 
@@ -822,7 +842,6 @@ async function scanSessions(){
     sessions=out;renderSessions();
     const ud={id:"usage",days,updated:Date.now()};const prevU=JSON.stringify((usageDoc||{}).days||{});usageDoc=ud;if(JSON.stringify(days)!==prevU)put("stats",ud);renderTokens();
     $("#sHint").textContent=`${files.length} Claude Code session${files.length===1?"":"s"} on this PC. Showing the ${out.length} most recent. Continue one, or open it in a terminal.`;
-    if($("#sAuto").checked)syncSessions();
     scanDefs().catch(()=>{});
   }catch(e){$("#sHint").textContent=e.message&&e.message.startsWith("EPERM")?"The app needs full access to read your sessions. Press Allow full access.":"Couldn't read your sessions: "+e.message;$("#sAccess").hidden=false}
   scanning=false;
@@ -845,7 +864,7 @@ function syncSessions(){
     if(ex)tasks=tasks.map(y=>y.id===id?t:y);else tasks.push(t);put("tasks",t)}
   render();
 }
-function openSession(id){sCur=sessions.find(x=>x.id===id);if(!sCur)return;
+function openSession(id){sCur=sessions.find(x=>x.id===id);if(!sCur&&floorFiles[id]){const f=floorFiles[id];sCur={id,title:f.title||"Session",cwd:f.cwd,mtime:f.mtime}}if(!sCur)return;$("#sMode").value=mOpts().mode;
   $("#sH").textContent=sCur.title;$("#sMeta").textContent=(sCur.cwd||"")+" · last active "+rel(sCur.mtime);$("#sMsg").value="";$("#sOut").hidden=true;$("#sOut").textContent="";
   $("#sGo").hidden=!!sProc;$("#sStop").hidden=!sProc;$("#sTerm").hidden=false;$("#dS").showModal();$("#sMsg").focus()}
 async function homeOr(c){return c||await dk.os.homedir()}
@@ -854,7 +873,7 @@ async function openTerm(x){if(!x)return;const cwd=await homeOr(x.cwd);const plat
   else if(plat==="darwin")await dk.childProcess.exec(`osascript -e 'tell application "Terminal" to do script "cd \\"${cwd.replace(/["\\$`]/g,"")}\\" && claude --resume ${x.id}"'`);
   else throw new Error("Open a terminal and run: claude --resume "+x.id)}
 $("#fS").addEventListener("submit",async e=>{e.preventDefault();const msg=$("#sMsg").value.trim();if(!msg||!sCur||sProc)return;
-  const x=sCur,mode=$("#sMode").value==="acceptEdits"?"acceptEdits":"plan",cwd=await homeOr(x.cwd);
+  const x=sCur,mode=okMode($("#sMode").value),cwd=await homeOr(x.cwd);
   let out=`$ claude -p --resume ${x.id} --permission-mode ${mode}\n`,buf="";const show=()=>{$("#sOut").hidden=false;$("#sOut").textContent=out.slice(-12000);$("#sOut").scrollTop=1e9};show();
   const p=dk.childProcess.spawn("claude",["-p","--resume",x.id,"--permission-mode",mode,"--output-format","stream-json","--verbose"],{cwd,shell:true});sProc=p;$("#sGo").hidden=true;$("#sStop").hidden=false;
   p.stdout.on("data",ch=>{buf+=ch;let i;while((i=buf.indexOf("\n"))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line)continue;
@@ -872,13 +891,14 @@ $("#sTerm").onclick=()=>openTerm(sCur).catch(e=>{$("#sOut").hidden=false;$("#sOu
 $("#slist").addEventListener("click",e=>{const c=e.target.closest("[data-sc]");if(c)return openSession(c.dataset.sc);
   const t=e.target.closest("[data-st]");if(t)openTerm(sessions.find(x=>x.id===t.dataset.st)).catch(er=>{$("#sHint").textContent=er.message})});
 $("#sScan").onclick=()=>scanSessions();
-$("#sAccess").onclick=()=>dk.permissions.request(["full-access","notifications"]).then(r=>{if(r["full-access"]==="granted"){$("#sAccess").hidden=true;scanSessions()}else if(r["full-access"]==="denied")dk.permissions.manage().catch(()=>{})}).catch(e=>{$("#sHint").textContent=e.message});
-$("#sAuto").onchange=()=>{try{localStorage.setItem("hq-sauto",$("#sAuto").checked?"1":"0")}catch(e){};if($("#sAuto").checked)syncSessions()};
+$("#sAccess").onclick=()=>dk.permissions.request(["full-access","notifications"]).then(r=>{if(r["full-access"]==="granted"){$("#sAccess").hidden=true;scanSessions();scanFloor();setInterval(()=>{if(document.visibilityState==="visible")scanFloor()},10000)}else if(r["full-access"]==="denied")dk.permissions.manage().catch(()=>{})}).catch(e=>{$("#sHint").textContent=e.message});
+
 async function startSessions(){
   try{$("#sAuto").checked=localStorage.getItem("hq-sauto")!=="0"}catch(e){}
   $("#sAutoL").hidden=false;$("#sScan").hidden=false;$("#lHint").textContent="Start a new Claude Code session on your PC. It shows its progress below and joins your sessions list when it finishes.";
   const st=await dk.permissions.state("full-access").catch(()=>"unavailable");
-  if(st==="granted"){scanSessions()}else{$("#sAccess").hidden=false;$("#sAccess").textContent="Allow full access to Claude";$("#sHint").textContent=st==="unavailable"?"Full access isn't available in this window yet. Try again in a moment, or reopen the app.":"Press Allow full access so the app can read and continue your Claude Code sessions."}
+  const go=()=>{scanSessions();scanFloor();setInterval(()=>{if(document.visibilityState==="visible")scanFloor()},10000)};
+  if(st==="granted"){go()}else if(st==="prompt"&&await dk.permissions.request(["full-access","notifications"]).then(r=>r["full-access"]==="granted").catch(()=>false)){go()}else{$("#sAccess").hidden=false;$("#sAccess").textContent="Allow full access to Claude";$("#sHint").textContent=st==="unavailable"?"Full access isn't available in this window yet. Try again in a moment, or reopen the app.":"Press Allow full access so the app can read and continue your Claude Code sessions."}
   setInterval(()=>{if(document.visibilityState==="visible")scanSessions()},120000);
 }
 
@@ -952,6 +972,108 @@ async function scanDefs(){
 }
 $("#lCwd").addEventListener("change",()=>{scanDefs().catch(()=>{})});
 
+/* live floor: every desk is a folder where Claude Code is running on this PC */
+let HOME="",floorFiles={},floorTick=0,floorBusy=false;
+const djb=s=>{let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return(h>>>0).toString(36)};
+const normDir=d=>String(d||"").trim().replace(/\\/g,"/").replace(/\/+$/,"").toLowerCase();
+const crewIdFor=cwd=>"dir-"+djb(normDir(cwd));
+const baseName=d=>{const p=String(d).replace(/[\\/]+$/,"").split(/[\\/]/).pop();return p||d};
+async function absDir(d){d=String(d||"~").trim()||"~";if(d==="~"||/^~[\\/]/.test(d)){HOME=HOME||await dk.os.homedir();d=HOME+d.slice(1)}return d}
+function crewByFolder(f){if(!f)return null;const n=normDir(f);let c=agents.find(a=>a.cwd&&normDir(a.cwd)===n);
+  if(!c&&n.startsWith("~/"))c=agents.find(a=>a.cwd&&normDir(a.cwd).endsWith(n.slice(1)));if(!c&&n==="~"&&HOME)c=agents.find(a=>a.cwd&&normDir(a.cwd)===normDir(HOME));return c||null}
+function ensureCrew(cwd){if(!cwd||cwd.startsWith("~"))return crewByFolder(cwd);const ex=crewByFolder(cwd);if(ex)return ex;
+  const keys=Object.keys(LIGHTS),home=HOME&&normDir(HOME)===normDir(cwd);
+  const a={id:crewIdFor(cwd),name:(home?"Home":baseName(cwd))+" crew",role:"Claude Code in "+cwd,cwd,src:"live",status:"online",color:keys[agents.length%keys.length],created:Date.now(),updated:Date.now(),live:0,liveAt:0,sess:[]};
+  if(/[\\/]main-repo$/i.test(cwd)){a.selfRepo=true;a.repoPath=cwd;a.role="Claude Code in "+cwd+" (this command center's code)"}
+  agents.push(a);put("agents",a);render();return a}
+function parseSession(txt){let title="",summary="",cwd="",op="",opd="",last="",lastT=0;
+  for(const line of txt.split("\n")){if(!line)continue;let m;try{m=JSON.parse(line)}catch(e){continue}
+    if(m.type==="summary"&&m.summary)summary=m.summary;if(m.cwd&&!cwd)cwd=m.cwd;
+    if(m.type==="user"&&m.message&&!m.isMeta&&!title){const c=m.message.content;const t=typeof c==="string"?c:Array.isArray(c)?(c.find(x=>x.type==="text")||{}).text||"":"";if(t&&!t.startsWith("<"))title=t}
+    if(m.type==="assistant"&&m.message&&Array.isArray(m.message.content))for(const c of m.message.content){
+      if(c.type==="tool_use"){op=opOf(c.name);opd=what(c.name,c.input)}else if(c.type==="text"&&c.text){last=c.text;op=op||"Thinking"}}}
+  return{title:(summary||title).replace(/\s+/g," ").slice(0,110),cwd,op,opd,last:last.replace(/\s+/g," ").slice(0,200)}}
+async function scanFloor(){
+  if(!dk||!dk.fs||floorBusy)return;floorBusy=true;
+  try{HOME=HOME||await dk.os.homedir();const sep=HOME.includes("\\")?"\\":"/",base=HOME+sep+".claude"+sep+"projects";
+    if(!await dk.fs.exists(base)){floorBusy=false;return}
+    const full=floorTick++%6===0,now=Date.now(),day=now-864e5;
+    if(full){const seen={};
+      for(const d of await dk.fs.readdir(base)){if(!d.isDirectory)continue;const dir=base+sep+d.name;
+        for(const f of await dk.fs.readdir(dir).catch(()=>[])){if(!f.isFile||!f.name.endsWith(".jsonl"))continue;const id=f.name.slice(0,-6);if(!/^[0-9a-f-]{36}$/i.test(id))continue;
+          const st=await dk.fs.stat(dir+sep+f.name).catch(()=>null);if(!st||st.mtimeMs<day)continue;seen[id]=1;
+          floorFiles[id]={...(floorFiles[id]||{}),id,path:dir+sep+f.name,mtime:st.mtimeMs,size:st.size}}}
+      for(const id in floorFiles)if(!seen[id])delete floorFiles[id]}
+    else for(const f of Object.values(floorFiles)){const st=await dk.fs.stat(f.path).catch(()=>null);if(!st){delete floorFiles[f.id];continue}f.mtime=st.mtimeMs;f.size=st.size}
+    let mgrSid="";try{mgrSid=localStorage.getItem("hq-mgr-sid")||""}catch(e){}
+    for(const f of Object.values(floorFiles)){if(f.parsedAt===f.mtime||f.size>4e7)continue;
+      const txt=await dk.fs.readFile(f.path,"utf8").catch(()=>null);if(txt==null)continue;Object.assign(f,parseSession(txt),{parsedAt:f.mtime})}
+    const by={};
+    for(const f of Object.values(floorFiles)){if(!f.cwd||f.id===mgrSid)continue;const k=normDir(f.cwd);(by[k]=by[k]||{cwd:f.cwd,list:[]}).list.push(f)}
+    for(const g of Object.values(by)){g.list.sort((a,b)=>b.mtime-a.mtime);const a=ensureCrew(g.cwd);if(!a)continue;
+      const act=g.list.filter(f=>now-f.mtime<90000),top=act[0]||g.list[0];
+      const sess=g.list.slice(0,6).map(f=>({id:f.id,title:f.title||"Untitled session",active:now-f.mtime<90000,at:Math.round(f.mtime)}));
+      const nx={live:act.length,op:act.length?top.op||"Working":"",opd:act.length?top.opd||"":"",last:top.last||"",sess};
+      const sig=x=>JSON.stringify([x.live,x.op,x.opd,(x.sess||[]).map(s=>s.id+(s.active?1:0)+s.title)]);
+      if(sig(a)!==sig(nx)||(nx.live&&now-(a.liveAt||0)>60000)){Object.assign(a,nx,{liveAt:now,updated:now});put("agents",a)}}
+    for(const a of [...agents])if(a.src==="live"&&!by[normDir(a.cwd)]&&!tasks.some(t=>t.agentId===a.id&&t.status!=="done")&&!Object.keys(procs).some(id=>(tk(id)||{}).agentId===a.id)){
+      if(a.live||(a.sess&&a.sess.length)){a.live=0;a.sess=[];a.op="";a.liveAt=now;put("agents",a)}
+      if(now-(a.created||0)>864e5){agents=agents.filter(x=>x.id!==a.id);del("agents",a.id)}}
+    render();
+  }catch(e){if(/EPERM|permission|denied/i.test(e.message||""))$("#sAccess").hidden=false}
+  floorBusy=false}
+const OLD_CREWS=["crew-cc","crew-setup","crew-pc","cc-pc"];
+function cleanOld(){if(mode!=="db")return;for(const id of OLD_CREWS)if(agent(id)){agents=agents.filter(a=>a.id!==id);del("agents",id)}
+  for(const t of tasks.filter(t=>t.src==="claude"&&/^cc-/.test(t.id))){tasks=tasks.filter(x=>x.id!==t.id);del("tasks",t.id)}
+  for(const t of tasks)if(OLD_CREWS.includes(t.agentId)){t.agentId=null;put("tasks",t)}}
+
+/* head agent: the floor manager is a Claude Code session on this PC */
+const MGR_SYS=`You are the head agent of the person's Agent Command Center, a desktop app on their PC. You ARE a Claude Code session running on their PC, started by the app, with the access level they chose. The person talks to you through the app's chat box. Each message starts with a snapshot of the floor: the desks (crews), each one a folder where Claude Code sessions run, what they are doing, and the open tasks.
+How to work:
+- Answer questions and do quick jobs (look something up, read a file, run a short command) yourself, right away.
+- For real work that takes a while, or several jobs at once, delegate: write one line per job, exactly like this, on its own line, with nothing else on the line:
+DELEGATE {"folder":"<absolute folder or ~/path>","title":"<verb + outcome, under 80 characters>","prompt":"<complete, self-contained Claude Code prompt: goal, steps or acceptance criteria, files, and what to report back>"}
+- The app starts a separate Claude Code session for every DELEGATE line in that folder, shows it as a person working at that folder's desk, and pops up a review for the person when it finishes. Split big work into parallel DELEGATE lines. Reuse the folders of existing desks when the work belongs there. New projects go in a new folder under the home folder.
+- Changes to the command center app itself go to folder ~/Main-Repo (its code is command-center/index.html there; tell the session to commit, not push).
+- Never claim work happened unless you did it or delegated it. Reply in short plain sentences, no headings. Don't explain the DELEGATE format to the person; the app hides those lines and shows them as tasks.`;
+function floorSnap(){const ws=workers();
+  return "[Floor right now]\n"+(ws.length?ws.map(a=>{const L=load(a);return `- ${a.name} (folder: ${a.cwd||"none"}): ${L.live?L.live+" session(s) working"+(a.op?", "+a.op+(a.opd?" "+a.opd.slice(0,80):""):""):"idle"}; ${L.open} open task(s)${L.ask?"; needs the person's review":""}`}).join("\n"):"- No desks yet.")
+  +"\n[Open tasks]\n"+(tasks.filter(t=>t.status!=="done").slice(-15).map(t=>`- ${t.title} [${t.status}${t.run?", "+t.run.state:""}]${t.agentId&&agent(t.agentId)?" at "+agent(t.agentId).name:""}`).join("\n")||"- none")}
+function delegate(j){const o=mOpts();let folder=String(j.folder||"").trim()||o.cwd;
+  const t={id:uid(),created:Date.now(),updated:Date.now(),title:String(j.title||j.prompt||"Task").slice(0,140),prompt:String(j.prompt||j.title||"").slice(0,8000),priority:"normal",status:"queued",agentId:null,groupId:null,by:"manager",runCwd:folder,runMode:o.mode};
+  t.detail=t.prompt.slice(0,2000);if(o.auto){t.pendingRun=true}
+  absDir(folder).then(abs=>{t.runCwd=abs;const c=ensureCrew(abs);t.agentId=c?c.id:null;tasks.push(t);put("tasks",t);render();
+    say("act",`${t.pendingRun?"Started":"Queued"} "${t.title}" at ${c?c.name:folder}`);if(t.pendingRun)pickUp()}).catch(e=>say("act","Couldn't delegate: "+e.message))}
+function sendLocal(text,hist){
+  return new Promise(async res=>{
+    let sid="";try{sid=localStorage.getItem("hq-mgr-sid")||""}catch(e){}if(!/^[0-9a-f-]{36}$/i.test(sid))sid="";
+    const o=mOpts(),cwd=await absDir(o.cwd).catch(()=>"~");
+    const ctx=hist&&hist.length?"\n\n[Earlier conversation, for context]\n"+hist.map(m=>(m.role==="user"?"Person: ":"You: ")+m.content.slice(0,600)).join("\n"):"";
+    const input=(sid?"":MGR_SYS+"\n\nThe home folder is "+(HOME||"~")+". Today is "+new Date().toDateString()+"."+ctx+"\n\n")+floorSnap()+"\n\n[The person says]\n"+text;
+    const args=["-p",...(sid?["--resume",sid]:[]),"--permission-mode",o.mode,"--output-format","stream-json","--verbose"];
+    let p;try{p=dk.childProcess.spawn("claude",args,{cwd,shell:true})}catch(e){return res({err:e.message})}
+    mgrProc=p;let buf="",full="",result="",nsid="",errTxt="",isErr=false;
+    const show=()=>{liveText=full.split("\n").filter(l=>!/^\s*DELEGATE\s*\{/.test(l)).join("\n");const l=$("#live");if(l)l.textContent=liveText;$("#chat").scrollTop=$("#chat").scrollHeight};
+    p.stdout.on("data",ch=>{buf+=ch;let i;while((i=buf.indexOf("\n"))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line)continue;
+      try{const m=JSON.parse(line);if(m.session_id)nsid=m.session_id;
+        if(m.type==="assistant"&&m.message&&Array.isArray(m.message.content))for(const c of m.message.content){
+          if(c.type==="text"&&c.text){full+=(full?"\n":"")+c.text;show()}
+          else if(c.type==="tool_use"){const d=what(c.name,c.input);mgrOp=opOf(c.name)+(d?" · "+d.slice(0,60):"");renderPods()}}
+        else if(m.type==="result"){result=m.result||"";isErr=!!m.is_error}}catch(e){errTxt+=line+"\n"}}});
+    p.stderr.on("data",ch=>{errTxt+=ch});
+    p.on("error",e=>{errTxt+=e.message});
+    p.on("exit",code=>{mgrProc=null;mgrOp="";
+      if(nsid&&/^[0-9a-f-]{36}$/i.test(nsid)){try{localStorage.setItem("hq-mgr-sid",nsid)}catch(e){}}
+      const textAll=(full||result);
+      if(code!==0&&!textAll){if(sid){try{localStorage.removeItem("hq-mgr-sid")}catch(e){}return res({retry:true})}
+        return res({err:(errTxt.replace(/\s+/g," ").trim().slice(0,400)||"Claude Code exited with code "+code)+(/not recognized|not found|ENOENT/i.test(errTxt)?" Check that the claude command works in a terminal.":"")})}
+      const dl=[],keep=[];for(const l of (full||result).split("\n")){const m=/^\s*DELEGATE\s*(\{.*\})\s*$/.exec(l);if(m){try{dl.push(JSON.parse(m[1]))}catch(e){keep.push(l)}}else keep.push(l)}
+      if(!full&&result===""&&isErr)keep.push("Claude Code reported an error.");
+      res({text:keep.join("\n").trim(),delegates:dl})});
+    p.stdin.write(input).then(()=>p.stdin.end()).catch(()=>{});
+  })}
+let mgrProc=null,mgrOp="";
+
 /* self-editing: the command center crew changes this page */
 async function ensureRepo(crew){const home=await dk.os.homedir();let p=(crew.repoPath||"~/Main-Repo").trim();if(p==="~"||/^~[\\/]/.test(p))p=home+p.slice(1);
   if(!await dk.fs.exists(p)){const r=await dk.childProcess.exec(`git clone https://github.com/SlushiePower8/Main-Repo "${p.replace(/"/g,"")}"`,{cwd:home,timeout:120000});if(r.code!==0)throw new Error("Couldn't download the command center's code: "+(r.stderr||r.stdout).slice(0,300))}
@@ -1006,7 +1128,7 @@ $("#dHist").onclick=()=>{if($("#dock").classList.contains("closed"))openDock();e
 $("#dSet").onclick=()=>{const h=!$("#dOpts").hidden;$("#dOpts").hidden=h;$("#dSet").setAttribute("aria-expanded",String(!h));padDock()};
 function padDock(){document.body.style.paddingBottom=($("#dock").offsetHeight+24)+"px"}
 const dockRO=new ResizeObserver(padDock);dockRO.observe($("#dock"));
-setInterval(()=>{const d=$("#dstat");d.textContent=busy?"Working on your request…":(dk&&dk.childProcess?"Ready · runs on your PC":"Ready");d.classList.toggle("on",busy)},800);
+setInterval(()=>{const d=$("#dstat");d.textContent=busy?"Working on your request…":(dk&&dk.childProcess?"Head agent · Claude Code on your PC · "+({bypassPermissions:"Full access",acceptEdits:"Edits files",plan:"Read only"}[mOpts().mode]):"Ready");d.classList.toggle("on",busy)},800);
 
 /* voice input: Claude dictation in the browser, Windows speech recognition in the installed app */
 let dict=null,dictBase="",winRec=null,winMic=false;
@@ -1056,7 +1178,7 @@ const timer=setTimeout(()=>{if(!loaded){loaded=true;render()}},10000);
     const c=window.claude&&await window.claude.use("db");
     if(!c){loaded=true;clearTimeout(timer);render();return}
     db=c;const got={};
-    const sub=(name,fn)=>db.collection(name).onSnapshot(s=>{mode="db";fn(s.docs.map(d=>({...d.data()})));got[name]=1;if(got.agents&&got.tasks&&!loaded){loaded=true;clearTimeout(timer)}if(!busy||name!=="chat")render()},err);
+    const sub=(name,fn)=>db.collection(name).onSnapshot(s=>{mode="db";fn(s.docs.map(d=>({...d.data()})));got[name]=1;if(got.agents&&got.tasks&&!loaded){loaded=true;clearTimeout(timer);cleanOld()}if(!busy||name!=="chat")render()},err);
     sub("agents",d=>{agents=d.sort((a,b)=>(a.created||0)-(b.created||0))});
     sub("tasks",d=>{tasks=d});
     sub("groups",d=>{groups=d.sort((a,b)=>(a.created||0)-(b.created||0))});
